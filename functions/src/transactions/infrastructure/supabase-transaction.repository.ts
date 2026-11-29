@@ -24,6 +24,11 @@ interface DateFilterable<Q> {
   or(filters: string): Q;
 }
 
+interface ListFilterable<Q> extends DateFilterable<Q> {
+  eq(column: string, value: string | boolean): Q;
+  in(column: string, values: string[]): Q;
+}
+
 interface TransactionRow {
   id: string;
   account_id: string;
@@ -61,39 +66,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
       .select(select, { count: 'exact' })
       .eq('account_id', accountId);
 
-    if (options?.startDate) {
-      query = query.gte('date', options.startDate.toISOString().split('T')[0]);
-    }
-    if (options?.endDate) {
-      query = query.lte('date', options.endDate.toISOString().split('T')[0]);
-    }
-    if (options?.periodWindow) {
-      query = this.applyPeriodWindow(query, options.periodWindow);
-    }
-    if (options?.search) {
-      query = query.or(buildSearchFilter(options.search));
-    }
-    if (options?.categoryId) {
-      query = query.eq('category_id', options.categoryId);
-    }
-    if (options?.tagIds && options.tagIds.length > 0) {
-      query = query.in('transaction_tags.tag_id', options.tagIds);
-    }
-    if (options?.ids && options.ids.length > 0) {
-      query = query.in('id', options.ids);
-    }
-    if (options?.minAmount !== undefined) {
-      query = query.gte('amount', options.minAmount.toString());
-    }
-    if (options?.maxAmount !== undefined) {
-      query = query.lte('amount', options.maxAmount.toString());
-    }
-    if (options?.reconciled !== undefined) {
-      query = query.eq('reconciled', options.reconciled);
-    }
-    if (options?.pending !== undefined) {
-      query = query.eq('pending', options.pending);
-    }
+    query = this.applyFilters(query, options);
 
     const page = options?.page && options.page > 0 ? options.page : 1;
     const limit = options?.limit && options.limit > 0 ? options.limit : 1000;
@@ -120,6 +93,52 @@ export class SupabaseTransactionRepository implements TransactionRepository {
         totalPages,
       },
     };
+  }
+
+  /**
+   * Filtres communs aux deux lectures par compte (paginée et non paginée) : un seul
+   * endroit, pour qu'elles ne divergent plus. `ids` passe dans l'URL : l'appelant le
+   * découpe par paquets de `IDS_CHUNK_SIZE`.
+   */
+  private applyFilters<Q extends ListFilterable<Q>>(
+    query: Q,
+    options?: FindAllTransactionsOptions,
+  ): Q {
+    let q = query;
+    if (options?.startDate) {
+      q = q.gte('date', options.startDate.toISOString().split('T')[0]);
+    }
+    if (options?.endDate) {
+      q = q.lte('date', options.endDate.toISOString().split('T')[0]);
+    }
+    if (options?.periodWindow) {
+      q = this.applyPeriodWindow(q, options.periodWindow);
+    }
+    if (options?.search) {
+      q = q.or(buildSearchFilter(options.search));
+    }
+    if (options?.categoryId) {
+      q = q.eq('category_id', options.categoryId);
+    }
+    if (options?.tagIds && options.tagIds.length > 0) {
+      q = q.in('transaction_tags.tag_id', options.tagIds);
+    }
+    if (options?.ids && options.ids.length > 0) {
+      q = q.in('id', options.ids);
+    }
+    if (options?.minAmount !== undefined) {
+      q = q.gte('amount', options.minAmount.toString());
+    }
+    if (options?.maxAmount !== undefined) {
+      q = q.lte('amount', options.maxAmount.toString());
+    }
+    if (options?.reconciled !== undefined) {
+      q = q.eq('reconciled', options.reconciled);
+    }
+    if (options?.pending !== undefined) {
+      q = q.eq('pending', options.pending);
+    }
+    return q;
   }
 
   /**
@@ -182,39 +201,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
         .select(select)
         .eq('account_id', accountId);
 
-      if (options?.startDate) {
-        query = query.gte(
-          'date',
-          options.startDate.toISOString().split('T')[0],
-        );
-      }
-      if (options?.endDate) {
-        query = query.lte('date', options.endDate.toISOString().split('T')[0]);
-      }
-      if (options?.search) {
-        query = query.or(buildSearchFilter(options.search));
-      }
-      if (options?.categoryId) {
-        query = query.eq('category_id', options.categoryId);
-      }
-      if (options?.tagIds && options.tagIds.length > 0) {
-        query = query.in('transaction_tags.tag_id', options.tagIds);
-      }
-      if (options?.ids && options.ids.length > 0) {
-        query = query.in('id', options.ids);
-      }
-      if (options?.minAmount !== undefined) {
-        query = query.gte('amount', options.minAmount.toString());
-      }
-      if (options?.maxAmount !== undefined) {
-        query = query.lte('amount', options.maxAmount.toString());
-      }
-      if (options?.reconciled !== undefined) {
-        query = query.eq('reconciled', options.reconciled);
-      }
-      if (options?.pending !== undefined) {
-        query = query.eq('pending', options.pending);
-      }
+      query = this.applyFilters(query, options);
       return query;
     };
 

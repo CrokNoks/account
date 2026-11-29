@@ -522,6 +522,69 @@ describe('SupabaseTransactionRepository ids filter', () => {
   });
 });
 
+describe('SupabaseTransactionRepository same filters on both account lists', () => {
+  const recordingChain = () => {
+    const calls: Array<[string, ...unknown[]]> = [];
+    const chain: Record<string, unknown> = {};
+    for (const name of [
+      'select',
+      'eq',
+      'in',
+      'gte',
+      'lte',
+      'or',
+      'order',
+      'range',
+    ]) {
+      chain[name] = (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return chain;
+      };
+    }
+    chain.returns = () =>
+      Promise.resolve({ data: [], count: 0, error: null });
+    const repository = new SupabaseTransactionRepository({
+      from: () => chain,
+    } as unknown as SupabaseClient);
+    return { repository, calls };
+  };
+  const FILTERS = ['eq', 'in', 'gte', 'lte', 'or'];
+
+  it('applies the same filters, periodWindow included, in the same order', async () => {
+    const options = {
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2026-12-31'),
+      periodWindow: {
+        startDate: new Date('2026-03-01'),
+        endDate: new Date('2026-03-31'),
+        isActive: false,
+        triggerCategoryId: null,
+      } as WindowPeriod,
+      search: 'loyer',
+      categoryId: 'cat-1',
+      tagIds: ['tag-1'],
+      ids: ['id-1'],
+      minAmount: BigInt(-500),
+      maxAmount: BigInt(500),
+      reconciled: true,
+      pending: false,
+    };
+    const paginated = recordingChain();
+    await paginated.repository.findAllByAccount('acc-1', options);
+    const unpaginated = recordingChain();
+    await unpaginated.repository.findAllByAccountUnpaginated('acc-1', options);
+
+    const filtersOf = (calls: Array<[string, ...unknown[]]>) =>
+      calls.filter(([n]) => FILTERS.includes(n));
+    expect(filtersOf(unpaginated.calls)).toEqual(filtersOf(paginated.calls));
+    expect(filtersOf(unpaginated.calls)).toContainEqual([
+      'gte',
+      'date',
+      '2026-03-01',
+    ]);
+  });
+});
+
 describe('SupabaseTransactionRepository pending filter', () => {
   const listChain = () => {
     const calls: Array<[string, ...unknown[]]> = [];
