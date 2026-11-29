@@ -86,3 +86,14 @@ export class CreateTransactionBodyDto extends OmitType(CreateTransactionDto, [
 export class UpdateTransactionDto extends PartialType(
   CreateTransactionBodyDto,
 ) {}
+
+/** Champs de la modification qui n'acceptent pas `null` (400) ; `null` n'a de sens que pour catégorie et notes. */
+export const NON_NULLABLE_UPDATE_FIELDS = [
+  'date',
+  'amount',
+  'description',
+  'reconciled',
+  'pending',
+  'metadata',
+  'tagIds',
+] as const;

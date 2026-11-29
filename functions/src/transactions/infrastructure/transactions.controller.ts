@@ -11,7 +11,6 @@ import {
   Query,
   Patch,
   Request,
-  Inject,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -20,7 +19,6 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
-import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
 import { GetTransactionsByAccountUseCase } from '../application/get-transactions-by-account.use-case';
 import { CreateTransactionUseCase } from '../application/create-transaction.use-case';
@@ -31,35 +29,28 @@ import { BulkUpdateTransactionsUseCase } from '../application/bulk-update-transa
 import { BulkDeleteTransactionsUseCase } from '../application/bulk-delete-transactions.use-case';
 import { CreateTransferUseCase } from '../application/create-transfer.use-case';
 import { rejectNullFields } from '../../shared/infrastructure/reject-null-fields';
-import { PeriodRepository } from '../../periods/domain/period.repository.interface';
-import { CategoryRepository } from '../../categories/domain/category.repository.interface';
-import {
-  toWindowPeriod,
-  WindowPeriod,
-} from '../../reporting/domain/period-window';
 import { parseCents } from '../../shared/domain/cents';
 import {
   UpdateTransactionDto,
+  NON_NULLABLE_UPDATE_FIELDS,
   CreateTransactionBodyDto,
-} from './dto/transaction.dto';
-import { CreateTransferDto } from './dto/transfer.dto';
-import {
+  CreateTransferDto,
   BulkCreateTransactionsDto,
   BulkUpdateTransactionsDto,
   BulkDeleteTransactionsDto,
   BulkUpdateResponseDto,
-} from './dto/bulk-transactions.dto';
-import {
   TransactionResponseDto,
   PaginatedTransactionsResponseDto,
-} from './dto/transaction-response.dto';
-import {
   PredictCategoriesDto,
   PredictCategoriesResponseDto,
   PredictionResponseDto,
-} from './dto/predict-category.dto';
-import { FindTransactionsQueryDto } from './dto/find-transactions-query.dto';
-import { toTransactionResponse } from './transaction-response.mapper';
+  FindTransactionsQueryDto,
+} from './dto';
+import {
+  toTransactionResponse,
+  toPaginatedResponse,
+} from './transaction-response.mapper';
+import { toListOptions } from './transactions-list-options';
 
 @ApiTags('transactions')
 @ApiBearerAuth()
@@ -75,10 +66,6 @@ export class TransactionsController {
     private readonly bulkDeleteTransactionsUseCase: BulkDeleteTransactionsUseCase,
     private readonly createTransferUseCase: CreateTransferUseCase,
     private readonly predictCategoryUseCase: PredictCategoryUseCase,
-    @Inject(PeriodRepository)
-    private readonly periodRepository: PeriodRepository,
-    @Inject(CategoryRepository)
-    private readonly categoryRepository: CategoryRepository,
   ) {}
 
   @Get('predict-category')
@@ -122,49 +109,11 @@ export class TransactionsController {
     @Param('accountId') accountId: string,
     @Query() query: FindTransactionsQueryDto,
   ): Promise<PaginatedTransactionsResponseDto> {
-    const startDate = query.startDate
-      ? parseDateOnly(query.startDate)
-      : undefined;
-    const endDate = query.endDate ? parseDateOnly(query.endDate) : undefined;
-    let periodWindow: WindowPeriod | undefined;
-
-    if (query.periodId) {
-      const period = ensureBelongsToAccount(
-        await this.periodRepository.findById(query.periodId),
-        accountId,
-        'Period',
-      );
-      // startDate/endDate saisis restreignent la fenêtre de la période (ET,
-      // jamais un élargissement) ; sa fenêtre (la même que le prévu, prochaine
-      // paie exclue) est appliquée par le dépôt, pas une borne de fin.
-      periodWindow = toWindowPeriod(
-        period,
-        await this.categoryRepository.findAllByAccount(accountId),
-      );
-    }
-
     const result = await this.getTransactionsByAccountUseCase.execute(
       accountId,
-      {
-        startDate,
-        endDate,
-        periodWindow,
-        search: query.search,
-        categoryId: query.categoryId,
-        tagIds: query.tagIds,
-        ids: query.ids,
-        minAmount: query.minAmount ? parseCents(query.minAmount) : undefined,
-        maxAmount: query.maxAmount ? parseCents(query.maxAmount) : undefined,
-        reconciled: query.reconciled,
-        pending: query.pending,
-        page: query.page,
-        limit: query.limit,
-      },
+      toListOptions(query),
     );
-    return {
-      data: result.data.map((t) => toTransactionResponse(t)),
-      meta: result.meta,
-    };
+    return toPaginatedResponse(result);
   }
 
   // Les routes statiques `bulk` doivent rester déclarées AVANT `:id`, sinon
@@ -210,15 +159,7 @@ export class TransactionsController {
     @Request() req: AuthenticatedRequest,
   ): Promise<TransactionResponseDto> {
     // `null` n'a de sens que pour catégorie, période, moyen de paiement et notes.
-    rejectNullFields(dto, [
-      'date',
-      'amount',
-      'description',
-      'reconciled',
-      'pending',
-      'metadata',
-      'tagIds',
-    ]);
+    rejectNullFields(dto, NON_NULLABLE_UPDATE_FIELDS);
 
     const { transaction, periodSwitch } =
       await this.updateTransactionUseCase.execute({

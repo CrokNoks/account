@@ -1,6 +1,10 @@
 import { Transaction } from '../domain/transaction.entity';
 import type { PeriodSwitchInfo } from '../../periods/application/apply-period-switch.service';
-import { TransactionResponseDto } from './dto/transaction-response.dto';
+import type { PaginatedResult } from '../domain/transaction.repository.interface';
+import {
+  TransactionResponseDto,
+  PaginatedTransactionsResponseDto,
+} from './dto/transaction-response.dto';
 
 export function toTransactionResponse(
   t: Transaction,
@@ -21,5 +25,14 @@ export function toTransactionResponse(
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     ...(periodSwitch ? { periodSwitch } : {}),
+  };
+}
+
+export function toPaginatedResponse(
+  result: PaginatedResult<Transaction>,
+): PaginatedTransactionsResponseDto {
+  return {
+    data: result.data.map((t) => toTransactionResponse(t)),
+    meta: result.meta,
   };
 }
