@@ -477,4 +477,11 @@ describe('BulkDeleteTransactionsUseCase', () => {
     });
     log.mockRestore();
   });
+
+  it('an empty id list reads and deletes nothing', async () => {
+    await useCase.execute({ userId: 'user-1', accountId: 'acc-1', ids: [] });
+
+    expect(repository.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+    expect(repository.deleteMany).not.toHaveBeenCalled();
+  });
 });

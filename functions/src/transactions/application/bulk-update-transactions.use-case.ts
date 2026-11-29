@@ -51,6 +51,9 @@ export class BulkUpdateTransactionsUseCase {
 
     await this.references.ensureReferences(accountId, data);
 
+    // Liste vide : rien à lire ni à écrire (un filtre `ids` vide relirait tout le compte).
+    if (ids.length === 0) return { periodSwitch: null };
+
     // Tout est vérifié avant la première écriture : un id inconnu ou d'un
     // autre compte (même réponse) annule toute l'opération.
     const transactions =

@@ -455,4 +455,18 @@ describe('BulkUpdateTransactionsUseCase', () => {
     });
     log.mockRestore();
   });
+
+  it('an empty id list reads and writes nothing (references still checked first)', async () => {
+    const result = await useCase.execute({
+      accountId: 'acc-1',
+      ids: [],
+      data: { reconciled: true },
+    });
+
+    expect(result).toEqual({ periodSwitch: null });
+    expect(refs.ensureReferences).toHaveBeenCalledTimes(1);
+    expect(repository.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+    expect(repository.updateMany).not.toHaveBeenCalled();
+    expect(periodSwitch.process).not.toHaveBeenCalled();
+  });
 });

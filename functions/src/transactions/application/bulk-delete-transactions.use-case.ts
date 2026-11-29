@@ -48,6 +48,9 @@ export class BulkDeleteTransactionsUseCase {
     const { accountId, userId } = command;
     const ids = [...new Set(command.ids)];
 
+    // Liste vide : rien à lire ni à supprimer (un filtre `ids` vide relirait tout le compte).
+    if (ids.length === 0) return;
+
     // Tout est vérifié avant la première suppression : un id inconnu ou d'un
     // autre compte (même réponse) annule toute l'opération.
     // Seules les transactions demandées sont lues (jamais l'historique du compte).
