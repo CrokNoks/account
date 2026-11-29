@@ -1,0 +1,160 @@
+# Évolution : le calcul en un parcours rend les mêmes soldes qu'avant (valeurs calculées à la main, en centimes).
+# Lancement : npx httpyac send --all http/perf-evolution.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; l'utilisateur est jetable, créé par le fichier)
+# Journal à vérifier côté serveur : une ligne `evolution_built` par appel (accountId, durationMs, periods, transactions).
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Utilisateur jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "evolution-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur jetable
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "evolution-autre-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte jetable (solde initial 100000 centimes)
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "evolution-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Catégorie revenu
+# @name salaire
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Salaire", "color": "#00aa00", "type": "income" }
+
+?? status == 201
+
+### Catégorie dépense
+# @name courses
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#ffaa00", "type": "expense" }
+
+?? status == 201
+
+### Octobre 2026 (fermée une fois novembre créée)
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-10-01", "endDate": "2026-10-31", "budgets": [] }
+
+?? status == 201
+
+### Novembre 2026 (active)
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-11-01", "endDate": "2026-11-30", "budgets": [] }
+
+?? status == 201
+
+### Avant octobre : -10000 pointée
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-09-20", "description": "avant", "amount": "-10000", "categoryId": "{{courses.id}}", "reconciled": true }
+
+?? status == 201
+
+### Octobre, début de période : -20000 pointée
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-10-01", "description": "debut-octobre", "amount": "-20000", "categoryId": "{{courses.id}}", "reconciled": true }
+
+?? status == 201
+
+### Octobre, fin de période : -5000 non pointée
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-10-31", "description": "fin-octobre", "amount": "-5000", "categoryId": "{{courses.id}}" }
+
+?? status == 201
+
+### Novembre, début : +250000 pointée
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-01", "description": "paie", "amount": "250000", "categoryId": "{{salaire.id}}", "reconciled": true }
+
+?? status == 201
+
+### Novembre : -3000 non pointée
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-20", "description": "courses-nov", "amount": "-3000", "categoryId": "{{courses.id}}" }
+
+?? status == 201
+
+### Après la fin de l'active : -7000 pointée, compte dans novembre
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-05", "description": "apres-fin", "amount": "-7000", "categoryId": "{{courses.id}}", "reconciled": true }
+
+?? status == 201
+
+### CA1 à CA3 : deux points, octobre puis novembre, soldes calculés à la main
+# Octobre : départ prévu 90000, départ banque 90000 ; fenêtre -25000 (dont -20000 pointée)
+#   -> prévu 65000, banque 70000, dépenses -25000.
+# Novembre : départ prévu 65000, départ banque 70000 ; fenêtre +250000 -3000 -7000 (pointées : +250000 -7000)
+#   -> prévu 305000, banque 313000, revenus 250000, dépenses -10000 (le -7000 du 5 décembre n'est dans aucun départ).
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+?? js response.parsedBody[0].isActive == false
+?? body contains "forecastBalance":"65000"
+?? body contains "realBankBalance":"70000"
+?? body contains "realExpenses":"-25000"
+?? body contains "realIncome":"0"
+?? js response.parsedBody[1].isActive == true
+?? body contains "forecastBalance":"305000"
+?? body contains "realBankBalance":"313000"
+?? body contains "realIncome":"250000"
+?? body contains "realExpenses":"-10000"
+
+### Un autre utilisateur connecté n'a pas accès à cette évolution
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{other.access_token}}
+
+?? js response.statusCode >= 400
+
+### Un anonyme n'y a pas accès
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+
+?? status == 401
