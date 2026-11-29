@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { MatchSmartRulesUseCase } from '../../smart-rules/application/match-smart-rules.use-case';
 import * as natural from 'natural';
@@ -12,6 +12,8 @@ type PredictionModel = {
 
 @Injectable()
 export class PredictCategoryUseCase {
+  private readonly logger = new Logger(PredictCategoryUseCase.name);
+
   constructor(
     private readonly transactionRepository: TransactionRepository,
     private readonly matchRulesUseCase: MatchSmartRulesUseCase,
@@ -29,6 +31,21 @@ export class PredictCategoryUseCase {
    * algorithme.
    */
   async executeMany(
+    accountId: string,
+    descriptions: string[],
+  ): Promise<Prediction[]> {
+    const startedAt = Date.now();
+    const results = await this.predictAll(accountId, descriptions);
+    // Nombres seulement : ni libellé ni montant.
+    this.logger.log({
+      event: 'predict_many',
+      rows: descriptions.length,
+      durationMs: Date.now() - startedAt,
+    });
+    return results;
+  }
+
+  private async predictAll(
     accountId: string,
     descriptions: string[],
   ): Promise<Prediction[]> {

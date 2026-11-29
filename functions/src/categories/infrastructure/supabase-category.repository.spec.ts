@@ -63,3 +63,32 @@ describe('SupabaseCategoryRepository (period trigger)', () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
+
+describe('SupabaseCategoryRepository.findByIds', () => {
+  it('reads the ids in chunks of 200 (URL length)', async () => {
+    const inFn = jest.fn().mockReturnValue({
+      returns: () => Promise.resolve({ data: [row], error: null }),
+    });
+    const repository = new SupabaseCategoryRepository({
+      from: () => ({ select: () => ({ in: inFn }) }),
+    } as unknown as SupabaseClient);
+    const ids = Array.from({ length: 450 }, (_, i) => `cat-${i}`);
+
+    const found = await repository.findByIds(ids);
+
+    expect(
+      inFn.mock.calls.map(([, chunk]) => (chunk as string[]).length),
+    ).toEqual([200, 200, 50]);
+    expect(found).toHaveLength(3);
+  });
+
+  it('reads nothing for an empty list', async () => {
+    const from = jest.fn();
+    const repository = new SupabaseCategoryRepository({
+      from,
+    } as unknown as SupabaseClient);
+
+    expect(await repository.findByIds([])).toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+});

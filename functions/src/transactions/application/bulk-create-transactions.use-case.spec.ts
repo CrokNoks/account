@@ -46,7 +46,7 @@ describe('BulkCreateTransactionsUseCase', () => {
       ),
     };
     refs = {
-      ensureReferences: jest.fn().mockResolvedValue(undefined),
+      ensureAll: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<AccountReferencesService>;
     useCase = new BulkCreateTransactionsUseCase(
       repository as unknown as TransactionRepository,
@@ -70,11 +70,9 @@ describe('BulkCreateTransactionsUseCase', () => {
   });
 
   it('refuses the whole import, before any write, when a later line references another account', async () => {
-    refs.ensureReferences
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(
-        new DomainValidationError('Category does not belong to this account'),
-      );
+    refs.ensureAll.mockRejectedValue(
+      new DomainValidationError('Category does not belong to this account'),
+    );
 
     await expect(
       useCase.execute({
@@ -82,6 +80,13 @@ describe('BulkCreateTransactionsUseCase', () => {
         transactions: [line(), line({ categoryId: 'cat-foreign' })],
       }),
     ).rejects.toBeInstanceOf(DomainValidationError);
+    expect(refs.ensureAll).toHaveBeenCalledTimes(1);
+    expect(refs.ensureAll).toHaveBeenCalledWith('acc-1', [
+      expect.objectContaining({}),
+      expect.objectContaining({ categoryId: 'cat-foreign' }),
+    ]);
+    expect(matchRules.executeMany).not.toHaveBeenCalled();
+    expect(periodSwitch.process).not.toHaveBeenCalled();
     expect(repository.saveMany).not.toHaveBeenCalled();
     expect(repository.save).not.toHaveBeenCalled();
   });
@@ -285,17 +290,44 @@ describe('BulkCreateTransactionsUseCase', () => {
       importStats: { excluded: 3, rechecked: 1, closeFlagged: 2 },
     });
     expect(result).toHaveLength(1);
-    expect(log).toHaveBeenCalledTimes(1);
-    const out = String(log.mock.calls[0][0]);
+    const out = log.mock.calls
+      .map(([m]) => m as unknown)
+      .filter((m): m is string => typeof m === 'string')
+      .join('\n');
     expect(out).toContain('sent=1 excluded=3 rechecked=1 closeFlagged=2');
     expect(out).not.toContain('SECRET');
     log.mockRestore();
   });
 
-  it('logs nothing without counts', async () => {
+  it('logs no import review without counts', async () => {
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     await useCase.execute({ accountId: 'acc-1', transactions: [line()] });
-    expect(log).not.toHaveBeenCalled();
+    expect(
+      log.mock.calls.some(
+        ([m]) => typeof m === 'string' && m.startsWith('Import review'),
+      ),
+    ).toBe(false);
+    log.mockRestore();
+  });
+
+  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+
+    await useCase.execute({
+      accountId: 'acc-1',
+      transactions: [line(), line({ description: 'SNCF' })],
+    });
+
+    const entry = log.mock.calls
+      .map(([m]) => m as Record<string, unknown>)
+      .find((m) => m.event === 'bulk_create');
+    expect(entry).toEqual({
+      event: 'bulk_create',
+      rows: 2,
+      durationMs: expect.any(Number),
+    });
     log.mockRestore();
   });
 });

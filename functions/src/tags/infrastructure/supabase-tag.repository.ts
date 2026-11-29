@@ -2,6 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Tag } from '../domain/tag.entity';
 import { TagRepository } from '../domain/tag.repository.interface';
+import { chunk } from '../../shared/infrastructure/chunk';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 
 interface TagRow {
@@ -45,6 +46,22 @@ export class SupabaseTagRepository implements TagRepository {
     if (error) return null;
 
     return this.mapToDomain(data);
+  }
+
+  async findByIds(ids: string[]): Promise<Tag[]> {
+    const found: Tag[] = [];
+    // `.in('id', …)` passe dans l'URL : lecture par paquets.
+    for (const batch of chunk([...new Set(ids)])) {
+      const { data, error } = await this.supabase
+        .from('tags')
+        .select('*')
+        .in('id', batch)
+        .returns<TagRow[]>();
+
+      if (error) throw new Error(error.message);
+      found.push(...(data || []).map((row) => this.mapToDomain(row)));
+    }
+    return found;
   }
 
   async save(tag: Tag): Promise<void> {

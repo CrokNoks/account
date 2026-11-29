@@ -1,0 +1,279 @@
+@baseUrl = http://localhost:{{port}}
+# Supabase local (auth) : --var anon=<ANON_KEY de `supabase status`> --var port=<port de l'API>
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Utilisateur A
+# @name userA
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "perf-a-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Utilisateur B (autre compte)
+# @name userB
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "perf-b-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte A
+# @name accA
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "name": "Courant A", "initialBalance": "1000" }
+
+?? status == 201
+
+### Compte B
+# @name accB
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{userB.access_token}}
+Content-Type: application/json
+
+{ "name": "Courant B", "initialBalance": "1000" }
+
+?? status == 201
+
+### Catégorie A
+# @name catA
+POST {{baseUrl}}/{{accA.id}}/categories
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "name": "Loisirs", "color": "#ffaa00", "type": "expense" }
+
+?? status == 201
+
+### Catégorie B (d'un autre compte)
+# @name catB
+POST {{baseUrl}}/{{accB.id}}/categories
+Authorization: Bearer {{userB.access_token}}
+Content-Type: application/json
+
+{ "name": "Autre", "color": "#00aaff", "type": "expense" }
+
+?? status == 201
+
+### Étiquette A
+# @name tagA
+POST {{baseUrl}}/{{accA.id}}/tags
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "name": "abo", "color": "#112233" }
+
+?? status == 201
+
+### Étiquette B (d'un autre compte)
+# @name tagB
+POST {{baseUrl}}/{{accB.id}}/tags
+Authorization: Bearer {{userB.access_token}}
+Content-Type: application/json
+
+{ "name": "autre", "color": "#332211" }
+
+?? status == 201
+
+### Règle intelligente A : netflix -> Loisirs + abo
+POST {{baseUrl}}/{{accA.id}}/smart-rules
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "pattern": "netflix", "categoryId": "{{catA.id}}", "tagIds": ["{{tagA.id}}"], "priority": 1 }
+
+?? status == 201
+
+### CA1 : prédiction multiple, la règle s'applique à la bonne ligne
+POST {{baseUrl}}/{{accA.id}}/transactions/predict-categories
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "descriptions": ["PRLV NETFLIX.COM", "SNCF BILLET", "ab"] }
+
+?? status == 200
+?? js response.parsedBody.predictions[0].categoryId == {{catA.id}}
+?? js response.parsedBody.predictions[1].categoryId == null
+?? js response.parsedBody.predictions[2].categoryId == null
+
+### CA4 / CA5 : import avec une catégorie d'un autre compte : 400, rien créé
+POST {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "date": "2026-11-01", "description": "LIGNE VALIDE REFUSEE", "amount": "-100" },
+  { "date": "2026-11-02", "description": "LIGNE FOREIGN CAT", "amount": "-200", "categoryId": "{{catB.id}}" }
+] }
+
+?? status == 400
+?? body contains "Category does not belong to this account"
+
+### CA4 : import avec une étiquette d'un autre compte : 400
+POST {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "date": "2026-11-01", "description": "LIGNE FOREIGN TAG", "amount": "-200", "tagIds": ["{{tagB.id}}"] }
+] }
+
+?? status == 400
+?? body contains "Tag does not belong to this account"
+
+### CA5 : catégorie avant étiquette quand les deux sont invalides
+POST {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "date": "2026-11-01", "description": "LIGNE DOUBLE", "amount": "-200", "categoryId": "{{catB.id}}", "tagIds": ["{{tagB.id}}"] }
+] }
+
+?? status == 400
+?? body contains "Category does not belong to this account"
+
+### Rien n'a été écrit par les refus
+GET {{baseUrl}}/{{accA.id}}/transactions
+Authorization: Bearer {{userA.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 0
+
+### CA1 : import valide, règle appliquée aux lignes sans catégorie, références valides partagées
+# @name imported
+POST {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "date": "2026-11-01", "description": "PRLV NETFLIX.COM", "amount": "-1299" },
+  { "date": "2026-11-02", "description": "SNCF BILLET", "amount": "-4500", "categoryId": "{{catA.id}}", "tagIds": ["{{tagA.id}}"] },
+  { "date": "2026-11-03", "description": "AUTRE LIGNE", "amount": "-300", "categoryId": "{{catA.id}}" }
+] }
+
+?? status == 201
+?? js response.parsedBody.length == 3
+?? js response.parsedBody[0].categoryId == {{catA.id}}
+?? js response.parsedBody[0].tagIds[0] == {{tagA.id}}
+
+### Transaction de B (id étranger pour A)
+# @name txB
+POST {{baseUrl}}/{{accB.id}}/transactions
+Authorization: Bearer {{userB.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-01", "description": "B PRIVEE", "amount": "-100" }
+
+?? status == 201
+
+### CA2 : modification en lot, mélange valide / étranger / doublon : 404, aucune écriture
+PATCH {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{imported[0].id}}", "{{imported[0].id}}", "{{txB.id}}"], "data": { "reconciled": true } }
+
+?? status == 404
+?? body contains "Transaction not found"
+
+### CA2 : la ligne valide n'a pas été modifiée
+GET {{baseUrl}}/{{accA.id}}/transactions
+Authorization: Bearer {{userA.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.filter(t => t.reconciled).length == 0
+
+### CA2 : catégorie étrangère en modification en lot : 400 avant la lecture des transactions
+PATCH {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{txB.id}}"], "data": { "categoryId": "{{catB.id}}" } }
+
+?? status == 400
+?? body contains "Category does not belong to this account"
+
+### CA2 : modification en lot valide avec doublon d'id
+PATCH {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{imported[0].id}}", "{{imported[0].id}}", "{{imported[1].id}}"], "data": { "categoryId": "{{catA.id}}", "tagIds": ["{{tagA.id}}"] } }
+
+?? status == 200
+
+### CA3 : suppression en lot avec un id étranger : 404, rien supprimé
+DELETE {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{imported[0].id}}", "{{txB.id}}"] }
+
+?? status == 404
+?? body contains "Transaction not found"
+
+### CA3 : les 3 lignes de A sont toujours là, celle de B aussi
+GET {{baseUrl}}/{{accA.id}}/transactions
+Authorization: Bearer {{userA.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 3
+
+### CA3 : B ne peut pas supprimer une ligne de A par son compte
+DELETE {{baseUrl}}/{{accB.id}}/transactions/bulk
+Authorization: Bearer {{userB.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{imported[0].id}}"] }
+
+?? status == 404
+
+### CA3 : suppression en lot valide avec doublon : 204
+DELETE {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": ["{{imported[0].id}}", "{{imported[0].id}}", "{{imported[1].id}}"] }
+
+?? status == 204
+
+### Il reste une ligne
+GET {{baseUrl}}/{{accA.id}}/transactions
+Authorization: Bearer {{userA.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 1
+
+### Liste d'ids vide : modification en lot sans effet (200)
+PATCH {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": [], "data": { "reconciled": true } }
+
+?? status == 200
+
+### Liste d'ids vide : suppression en lot sans effet (204), la ligne reste
+DELETE {{baseUrl}}/{{accA.id}}/transactions/bulk
+Authorization: Bearer {{userA.access_token}}
+Content-Type: application/json
+
+{ "ids": [] }
+
+?? status == 204
+
+### Anonyme : refusé
+DELETE {{baseUrl}}/{{accA.id}}/transactions/bulk
+Content-Type: application/json
+
+{ "ids": ["{{imported[2].id}}"] }
+
+?? status == 401

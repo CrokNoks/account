@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { PredictCategoryUseCase } from './predict-category.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { MatchSmartRulesUseCase } from '../../smart-rules/application/match-smart-rules.use-case';
@@ -331,5 +332,23 @@ describe('PredictCategoryUseCase', () => {
         'SPOTIFY',
       ]);
     });
+  });
+
+  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+
+    await useCase.executeMany('acc-1', ['NETFLIX', 'SPOTIFY', 'ab']);
+
+    const entry = log.mock.calls
+      .map(([m]) => m as Record<string, unknown>)
+      .find((m) => m.event === 'predict_many');
+    expect(entry).toEqual({
+      event: 'predict_many',
+      rows: 3,
+      durationMs: expect.any(Number),
+    });
+    log.mockRestore();
   });
 });

@@ -10,6 +10,7 @@ import {
 } from '../domain/transaction.repository.interface';
 import { WindowPeriod } from '../../reporting/domain/period-window';
 import { buildSearchFilter } from './search-filter';
+import { chunk, IDS_CHUNK_SIZE } from '../../shared/infrastructure/chunk';
 import { ForbiddenError } from '../../shared/domain/errors';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 
@@ -38,9 +39,6 @@ interface TransactionRow {
   updated_at: string;
   transaction_tags?: TransactionTagRow[];
 }
-
-/** Nombre maximal d'ids par requête (longueur d'URL PostgREST). */
-const IDS_CHUNK_SIZE = 200;
 
 @Injectable()
 export class SupabaseTransactionRepository implements TransactionRepository {
@@ -162,11 +160,11 @@ export class SupabaseTransactionRepository implements TransactionRepository {
     // `.in('id', …)` passe dans l'URL : un gros lot est lu par paquets.
     if (options?.ids && options.ids.length > IDS_CHUNK_SIZE) {
       const found: Transaction[] = [];
-      for (let i = 0; i < options.ids.length; i += IDS_CHUNK_SIZE) {
+      for (const ids of chunk(options.ids)) {
         found.push(
           ...(await this.findAllByAccountUnpaginated(accountId, {
             ...options,
-            ids: options.ids.slice(i, i + IDS_CHUNK_SIZE),
+            ids,
           })),
         );
       }

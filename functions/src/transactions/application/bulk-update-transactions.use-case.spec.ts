@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { BulkUpdateTransactionsUseCase } from './bulk-update-transactions.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { Transaction } from '../domain/transaction.entity';
@@ -431,5 +432,27 @@ describe('BulkUpdateTransactionsUseCase', () => {
       expect(repository.updateMany).not.toHaveBeenCalled();
       expect(result.periodSwitch).toBe(info);
     });
+  });
+
+  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+
+    await useCase.execute({
+      accountId: 'acc-1',
+      ids: ['t1', 't1', 't2'],
+      data: { reconciled: true },
+    });
+
+    const entry = log.mock.calls
+      .map(([m]) => m as Record<string, unknown>)
+      .find((m) => m.event === 'bulk_update');
+    expect(entry).toEqual({
+      event: 'bulk_update',
+      rows: 2,
+      durationMs: expect.any(Number),
+    });
+    log.mockRestore();
   });
 });

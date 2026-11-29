@@ -28,10 +28,15 @@ export class AccountReferencesService {
     accountId: string,
     categoryIds: Array<string | null | undefined>,
   ): Promise<void> {
-    for (const id of new Set(categoryIds)) {
-      if (!id) continue;
-      const category = await this.categories.findById(id);
-      if (!category || category.accountId !== accountId) {
+    const ids = [...new Set(categoryIds)].filter((id): id is string => !!id);
+    if (ids.length === 0) return;
+
+    // Une lecture groupée : tout id absent de la réponse est inconnu (ou invisible).
+    const found = new Map(
+      (await this.categories.findByIds(ids)).map((c) => [c.id, c]),
+    );
+    for (const id of ids) {
+      if (found.get(id)?.accountId !== accountId) {
         throw new DomainValidationError(
           'Category does not belong to this account',
         );
@@ -43,9 +48,14 @@ export class AccountReferencesService {
     accountId: string,
     tagIds: string[] | null | undefined,
   ): Promise<void> {
-    for (const id of new Set(tagIds ?? [])) {
-      const tag = await this.tags.findById(id);
-      if (!tag || tag.accountId !== accountId) {
+    const ids = [...new Set(tagIds ?? [])];
+    if (ids.length === 0) return;
+
+    const found = new Map(
+      (await this.tags.findByIds(ids)).map((t) => [t.id, t]),
+    );
+    for (const id of ids) {
+      if (found.get(id)?.accountId !== accountId) {
         throw new DomainValidationError('Tag does not belong to this account');
       }
     }
@@ -55,7 +65,22 @@ export class AccountReferencesService {
     accountId: string,
     refs: AccountReferences,
   ): Promise<void> {
-    await this.ensureCategories(accountId, [refs.categoryId]);
-    await this.ensureTags(accountId, refs.tagIds);
+    await this.ensureAll(accountId, [refs]);
+  }
+
+  /**
+   * Plusieurs éléments à la fois (import) : une lecture pour toutes les
+   * catégories, une pour toutes les étiquettes ; catégories d'abord. Un seul
+   * élément hors compte fait échouer le tout.
+   */
+  async ensureAll(accountId: string, refs: AccountReferences[]): Promise<void> {
+    await this.ensureCategories(
+      accountId,
+      refs.map((r) => r.categoryId),
+    );
+    await this.ensureTags(
+      accountId,
+      refs.flatMap((r) => r.tagIds ?? []),
+    );
   }
 }

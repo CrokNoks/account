@@ -37,7 +37,14 @@ export class BulkCreateTransactionsUseCase {
   async execute(
     command: BulkCreateTransactionsCommand,
   ): Promise<BulkCreateTransactionsResult> {
+    const startedAt = Date.now();
     const result = await this.createAll(command);
+    // Nombres seulement : ni libellé ni montant.
+    this.logger.log({
+      event: 'bulk_create',
+      rows: command.transactions.length,
+      durationMs: Date.now() - startedAt,
+    });
     const { importStats } = command;
     if (importStats) {
       // Après l'écriture réussie, nombres seulement : ni libellé ni montant.
@@ -55,9 +62,8 @@ export class BulkCreateTransactionsUseCase {
     const createdTransactions: Transaction[] = [];
 
     // Tout est vérifié avant la première écriture puis tout est écrit en un seul appel atomique.
-    for (const dto of transactions) {
-      await this.references.ensureReferences(accountId, dto);
-    }
+    // Une lecture pour toutes les catégories, une pour toutes les étiquettes du lot.
+    await this.references.ensureAll(accountId, transactions);
 
     // Règles intelligentes : lues une seule fois pour toutes les lignes sans catégorie.
     const ruleMatches = await this.matchRulesUseCase.executeMany(

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { BulkDeleteTransactionsUseCase } from './bulk-delete-transactions.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import {
@@ -453,5 +454,27 @@ describe('BulkDeleteTransactionsUseCase', () => {
 
       expect(repository.deleteMany.mock.calls).toEqual([[['out', 'in']]]);
     });
+  });
+
+  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+
+    await useCase.execute({
+      userId: 'user-1',
+      accountId: 'acc-1',
+      ids: ['t1', 't2'],
+    });
+
+    const entry = log.mock.calls
+      .map(([m]) => m as Record<string, unknown>)
+      .find((m) => m.event === 'bulk_delete');
+    expect(entry).toEqual({
+      event: 'bulk_delete',
+      rows: 2,
+      durationMs: expect.any(Number),
+    });
+    log.mockRestore();
   });
 });

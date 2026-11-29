@@ -53,3 +53,35 @@ describe('SupabaseTagRepository.save', () => {
     await expect(result).rejects.toThrow('boom');
   });
 });
+
+describe('SupabaseTagRepository.findByIds', () => {
+  it('reads the ids in chunks of 200 (URL length)', async () => {
+    const inFn = jest.fn().mockReturnValue({
+      returns: () =>
+        Promise.resolve({
+          data: [
+            {
+              id: 't1',
+              account_id: 'acc-1',
+              name: 'Vacances',
+              color: '#ff0000',
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          error: null,
+        }),
+    });
+    const repository = new SupabaseTagRepository({
+      from: () => ({ select: () => ({ in: inFn }) }),
+    } as unknown as SupabaseClient);
+    const ids = Array.from({ length: 201 }, (_, i) => `tag-${i}`);
+
+    const found = await repository.findByIds(ids);
+
+    expect(
+      inFn.mock.calls.map(([, chunk]) => (chunk as string[]).length),
+    ).toEqual([200, 1]);
+    expect(found).toHaveLength(2);
+  });
+});

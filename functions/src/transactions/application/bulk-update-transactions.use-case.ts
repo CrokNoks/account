@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { NotFoundError } from '../../shared/domain/errors';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { isLeavingPending, resolvePending } from '../domain/pending-rule';
@@ -21,6 +21,8 @@ export interface BulkUpdateTransactionsCommand {
 
 @Injectable()
 export class BulkUpdateTransactionsUseCase {
+  private readonly logger = new Logger(BulkUpdateTransactionsUseCase.name);
+
   constructor(
     private readonly transactionRepository: TransactionRepository,
     private readonly references: AccountReferencesService,
@@ -28,6 +30,20 @@ export class BulkUpdateTransactionsUseCase {
   ) {}
 
   async execute(
+    command: BulkUpdateTransactionsCommand,
+  ): Promise<{ periodSwitch: PeriodSwitchInfo | null }> {
+    const startedAt = Date.now();
+    const result = await this.updateAll(command);
+    // Nombres seulement : ni libellé ni montant.
+    this.logger.log({
+      event: 'bulk_update',
+      rows: new Set(command.ids).size,
+      durationMs: Date.now() - startedAt,
+    });
+    return result;
+  }
+
+  private async updateAll(
     command: BulkUpdateTransactionsCommand,
   ): Promise<{ periodSwitch: PeriodSwitchInfo | null }> {
     const { accountId, data } = command;

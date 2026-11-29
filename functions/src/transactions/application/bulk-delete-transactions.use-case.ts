@@ -32,6 +32,19 @@ export class BulkDeleteTransactionsUseCase {
   ) {}
 
   async execute(command: BulkDeleteTransactionsCommand): Promise<void> {
+    const startedAt = Date.now();
+    await this.deleteAll(command);
+    // Nombres seulement : ni libellé ni montant.
+    this.logger.log({
+      event: 'bulk_delete',
+      rows: new Set(command.ids).size,
+      durationMs: Date.now() - startedAt,
+    });
+  }
+
+  private async deleteAll(
+    command: BulkDeleteTransactionsCommand,
+  ): Promise<void> {
     const { accountId, userId } = command;
     const ids = [...new Set(command.ids)];
 

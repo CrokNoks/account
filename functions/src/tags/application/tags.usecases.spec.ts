@@ -21,6 +21,7 @@ describe('Tags use cases', () => {
     repository = {
       findAllByAccount: jest.fn(),
       findById: jest.fn().mockResolvedValue(existing),
+      findByIds: jest.fn(),
       save: jest.fn().mockResolvedValue(undefined),
       delete: jest.fn().mockResolvedValue(undefined),
     };

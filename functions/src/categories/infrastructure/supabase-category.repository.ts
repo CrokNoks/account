@@ -2,6 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Category, CategoryType } from '../domain/category.entity';
 import { CategoryRepository } from '../domain/category.repository.interface';
+import { chunk } from '../../shared/infrastructure/chunk';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 
 interface CategoryRow {
@@ -48,6 +49,22 @@ export class SupabaseCategoryRepository implements CategoryRepository {
     if (error) return null;
 
     return this.mapToDomain(data);
+  }
+
+  async findByIds(ids: string[]): Promise<Category[]> {
+    const found: Category[] = [];
+    // `.in('id', …)` passe dans l'URL : lecture par paquets.
+    for (const batch of chunk([...new Set(ids)])) {
+      const { data, error } = await this.supabase
+        .from('categories')
+        .select('*')
+        .in('id', batch)
+        .returns<CategoryRow[]>();
+
+      if (error) throw new Error(error.message);
+      found.push(...(data || []).map((row) => this.mapToDomain(row)));
+    }
+    return found;
   }
 
   async save(category: Category): Promise<void> {
