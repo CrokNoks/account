@@ -18,6 +18,7 @@ Mise à jour : 2026-11-06 · Commit : 6de5e32 (refonte de l'écran Aujourd'hui)
 | Un nom de tag est unique dans un compte | `supabase/migrations/20260313092403_create_tags_tables.sql:9` (`UNIQUE(account_id, name)`) ; violation → 409 dans `supabase-tag.repository.ts` | ✅ `supabase-tag.repository.spec.ts` |
 | Modifier : seuls nom et couleur changent ; tag inconnu → 404 | `application/update-tag.usecase.ts:15-28` | ❌ |
 | Supprimer un tag le retire de toutes les transactions (liaison en cascade) | `20260313092403_create_tags_tables.sql:13-17` | ❌ |
+| Supprimer un tag le retire aussi des règles intelligentes du compte (trigger `tags_remove_from_smart_rules`, voir `docs/smart-rules.md`) | `20261128100000_smart_rules_tag_cleanup.sql` | ✅ `supabase/tests/smart_rules_tag_cleanup_test.sql` |
 | En base : lire les tags = accès `read` au compte ; créer/modifier/supprimer = accès `write` (propriétaire ou partagé `write`) | `20260313092403_create_tags_tables.sql:25-39` | ❌ |
 | En base : mêmes droits pour la liaison transaction-tag, via le compte de la transaction | `20260313092403_create_tags_tables.sql:43-79` | ❌ |
 | Poser des tags sur une transaction : voir `transactions.md` (remplacement complet à chaque enregistrement, atomique via `save_transaction`) | `supabase-transaction.repository.ts` (`save`) | ❌ |

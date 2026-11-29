@@ -1,0 +1,80 @@
+# Supprimer une étiquette la retire des règles intelligentes : l'import qui applique la règle ne casse plus.
+# Lancement : npx httpyac send --all http/smart-rules-tag-cleanup.http --var port=3058 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; l'utilisateur est jetable, créé par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Utilisateur jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "srtc-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte jetable
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "srtc-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Étiquette à supprimer
+# @name tagGone
+POST {{baseUrl}}/{{account.id}}/tags
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "gone-{{$timestamp}}" }
+
+?? status == 201
+
+### Étiquette à garder
+# @name tagKept
+POST {{baseUrl}}/{{account.id}}/tags
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "kept-{{$timestamp}}" }
+
+?? status == 201
+
+### Règle qui utilise les deux étiquettes
+# @name rule
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "pattern": "CARREFOUR", "tagIds": ["{{tagGone.id}}", "{{tagKept.id}}"] }
+
+?? status == 201
+
+### Suppression de l'étiquette
+DELETE {{baseUrl}}/{{account.id}}/tags/{{tagGone.id}}
+Authorization: Bearer {{login.access_token}}
+
+?? status < 300
+
+### La règle ne garde que l'étiquette restante
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? body contains {{tagKept.id}}
+?? js response.body.indexOf(tagGone.id) == -1
+
+### Import d'une ligne qui correspond à la règle : 201, transaction créée avec l'étiquette restante seulement
+POST {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactions": [ { "date": "2026-03-01", "description": "CB CARREFOUR", "amount": "-4250" } ] }
+
+?? status == 201
+?? body contains {{tagKept.id}}
+?? js response.body.indexOf(tagGone.id) == -1
