@@ -11,7 +11,6 @@ import {
 import { WindowPeriod } from '../../reporting/domain/period-window';
 import { buildSearchFilter } from './search-filter';
 import { chunk, IDS_CHUNK_SIZE } from '../../shared/infrastructure/chunk';
-import { ForbiddenError } from '../../shared/domain/errors';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 
 interface TransactionTagRow {
@@ -362,22 +361,14 @@ export class SupabaseTransactionRepository implements TransactionRepository {
   async deleteMany(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
 
-    // Un seul DELETE ... WHERE id IN (...) : une instruction SQL est atomique.
-    const { data, error } = await this.supabase
-      .from('transactions')
-      .delete()
-      .in('id', ids)
-      .select('id');
+    // Fonction SQL delete_transactions : une seule transaction base, tout ou rien.
+    // Les ids sont dans le corps de la requête (pas dans l'URL). Si la RLS refuse
+    // une ligne, la fonction lève 42501 (403) et aucune ligne n'est supprimée.
+    const { error } = await this.supabase.rpc('delete_transactions', {
+      p_ids: ids,
+    });
 
     if (error) throw toDomainError(error);
-
-    // La RLS ignore en silence les lignes qu'on ne peut pas supprimer (0 ligne,
-    // pas d'erreur) : moins de lignes supprimées que demandées = refus.
-    if ((data ?? []).length < ids.length) {
-      throw new ForbiddenError(
-        'You do not have permission to modify this resource',
-      );
-    }
   }
 
   /**

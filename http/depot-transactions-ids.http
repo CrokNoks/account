@@ -1,0 +1,151 @@
+# Dépôt des transactions : gros lots d'ids (spec specs/depot-transactions-ids).
+# CA1 : un import de 450 lignes (plus que la limite d'URL mesurée, ~220 ids) revient en entier, dans l'ordre.
+# CA2 : suppression en lot de 450 ids = tout supprimé (204) ; id étranger au compte = 404 et rien supprimé ;
+#       lecteur = 403 et rien supprimé. Le refus partiel RLS sur plusieurs comptes (42501, aucune suppression)
+#       n'est pas atteignable par l'API (le cas d'usage refuse avant) : supabase/tests/delete_transactions_test.sql.
+# Marge d'URL (paquets de 100) : aucun appelant n'associe `ids` à search/periodWindow/tagIds dans la version non paginée, donc
+#       cette marge n'est pas atteignable par l'API ; elle est couverte par les tests Jest. On vérifie ici la lecture par paquets
+#       sur une modification en lot de 450 ids.
+# CA3 : liste paginée et non paginée = même jeu de filtres (tests Jest).
+# Lancement : npx httpyac send --all http/depot-transactions-ids.http --var port=<port de l'API> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### A : propriétaire
+# @name a
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "dti-a-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### B : lecteur
+# @name b
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "dti-b-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte jetable
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "dti-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Second compte (pour un id étranger au compte)
+# @name other
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "dti-autre-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### A partage le compte à B en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "email": "{{b.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### CA1 : import de 450 lignes, toutes renvoyées, dans l'ordre d'entrée
+# @name big
+{{
+  exports.lines450 = JSON.stringify(Array.from({ length: 450 }, (_, i) => ({
+    date: '2026-11-15',
+    description: 'ligne ' + String(i).padStart(4, '0'),
+    amount: '-' + (100 + i),
+  })));
+}}
+POST {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "transactions": {{lines450}} }
+
+?? status == 201
+?? js response.parsedBody.length == 450
+?? js response.parsedBody[0].amount == -100
+?? js response.parsedBody[449].amount == -549
+{{
+  exports.ordered = response.parsedBody.every((t, i) => Number(t.amount) === -(100 + i) && t.updatedAt);
+  exports.bigIds = response.parsedBody.map((t) => t.id);
+  exports.idsAll = JSON.stringify(exports.bigIds);
+  exports.idsWithForeign = JSON.stringify([...exports.bigIds, '11111111-1111-4111-8111-111111111111']);
+}}
+
+### CA1 : l'ordre est celui de l'entrée (montants -100 à -549) et chaque ligne relue a son updatedAt
+GET {{baseUrl}}/{{account.id}}/transactions?limit=1
+Authorization: Bearer {{a.access_token}}
+
+?? js ordered == true
+
+### Lecture par paquets : modification en lot de 450 ids (pointage)
+PATCH {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "ids": {{idsAll}}, "data": { "reconciled": true } }
+
+?? status == 200
+
+### Les 450 lignes sont bien en base
+GET {{baseUrl}}/{{account.id}}/transactions?limit=1
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.meta.total == 450
+
+### CA2 : lecteur (B) : 403, rien supprimé
+DELETE {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "ids": {{idsAll}} }
+
+?? status == 403
+
+### CA2 : lot dont un id n'existe pas dans le compte : 404 et rien supprimé
+DELETE {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "ids": {{idsWithForeign}} }
+
+?? status == 404
+
+### Toujours 450 lignes
+GET {{baseUrl}}/{{account.id}}/transactions?limit=1
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.meta.total == 450
+
+### CA2 : tout supprimable, 450 ids : 204, tout supprimé
+DELETE {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "ids": {{idsAll}} }
+
+?? status == 204
+
+### Plus aucune ligne
+GET {{baseUrl}}/{{account.id}}/transactions?limit=1
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.meta.total == 0

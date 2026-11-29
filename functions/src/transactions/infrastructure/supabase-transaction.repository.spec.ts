@@ -22,27 +22,14 @@ const tx = (
     ...overrides,
   });
 
-const deleteChain = (
-  error: { code?: string; message: string } | null,
-  /** Lignes réellement supprimées renvoyées par la base (par défaut : une par id). */
-  deleted?: number,
-) => {
-  const select = jest.fn((cols: string) => {
-    void cols;
-    return Promise.resolve({
-      data: error
-        ? null
-        : Array.from({ length: deleted ?? 99 }, (_, i) => ({ id: `d${i}` })),
-      error,
-    });
-  });
-  const inFn = jest.fn().mockReturnValue({ select });
-  const del = jest.fn().mockReturnValue({ in: inFn });
-  const from = jest.fn().mockReturnValue({ delete: del });
+const deleteRpc = (error: { code?: string; message: string } | null) => {
+  const rpc = jest.fn().mockResolvedValue({ data: null, error });
+  const from = jest.fn();
   const repository = new SupabaseTransactionRepository({
+    rpc,
     from,
   } as unknown as SupabaseClient);
-  return { repository, from, inFn };
+  return { repository, rpc, from };
 };
 
 const rowOf = (t: Transaction) => ({
@@ -305,51 +292,43 @@ describe('SupabaseTransactionRepository atomic writes', () => {
   });
 
   describe('deleteMany', () => {
-    it('deletes every id with a single DELETE ... IN request', async () => {
-      const { repository, from, inFn } = deleteChain(null);
+    it('deletes every id with one delete_transactions call, ids in the body (not in the URL)', async () => {
+      const { repository, rpc, from } = deleteRpc(null);
+      const many = Array.from({ length: 450 }, (_, i) => `t${i}`);
 
-      await repository.deleteMany(['t1', 't2']);
+      await repository.deleteMany(many);
 
-      expect(from).toHaveBeenCalledTimes(1);
-      expect(from).toHaveBeenCalledWith('transactions');
-      expect(inFn).toHaveBeenCalledTimes(1);
-      expect(inFn).toHaveBeenCalledWith('id', ['t1', 't2']);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('delete_transactions', {
+        p_ids: many,
+      });
+      expect(from).not.toHaveBeenCalled();
     });
 
-    it('refuses (403) when fewer rows than requested were deleted (RLS ignores rows in silence)', async () => {
-      const { repository } = deleteChain(null, 1);
+    it('sends nothing for an empty list', async () => {
+      const { repository, rpc } = deleteRpc(null);
+
+      await repository.deleteMany([]);
+
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('turns the all-or-nothing refusal (42501) into a 403 ForbiddenError', async () => {
+      const { repository } = deleteRpc({
+        code: '42501',
+        message: 'You do not have permission to modify this resource',
+      });
 
       const result = repository.deleteMany(['t1', 't2']);
 
       await expect(result).rejects.toBeInstanceOf(ForbiddenError);
-    });
-
-    it('accepts exactly as many deleted rows as requested', async () => {
-      const { repository } = deleteChain(null, 2);
-
-      await expect(
-        repository.deleteMany(['t1', 't2']),
-      ).resolves.toBeUndefined();
-    });
-
-    it('sends nothing for an empty list', async () => {
-      const { repository, from } = deleteChain(null);
-
-      await repository.deleteMany([]);
-
-      expect(from).not.toHaveBeenCalled();
-    });
-
-    it('turns an RLS refusal (42501) into a ForbiddenError', async () => {
-      const { repository } = deleteChain({ code: '42501', message: 'rls' });
-
-      await expect(repository.deleteMany(['t1'])).rejects.toBeInstanceOf(
-        ForbiddenError,
+      await expect(result).rejects.toThrow(
+        'You do not have permission to modify this resource',
       );
     });
 
     it('throws the database error', async () => {
-      const { repository } = deleteChain({ message: 'boom' });
+      const { repository } = deleteRpc({ message: 'boom' });
 
       await expect(repository.deleteMany(['t1'])).rejects.toThrow('boom');
     });
@@ -477,7 +456,7 @@ describe('SupabaseTransactionRepository read-back of a large write', () => {
                   : {
                       // lignes relues dans le désordre, avec le libellé de la base
                       data: [...ids].reverse().map((id) => ({
-                        ...rowOf(tx({ id } as never)),
+                        ...rowOf(tx({ id })),
                         id,
                         description: 'relue',
                       })),
@@ -603,8 +582,7 @@ describe('SupabaseTransactionRepository same filters on both account lists', () 
         return chain;
       };
     }
-    chain.returns = () =>
-      Promise.resolve({ data: [], count: 0, error: null });
+    chain.returns = () => Promise.resolve({ data: [], count: 0, error: null });
     const repository = new SupabaseTransactionRepository({
       from: () => chain,
     } as unknown as SupabaseClient);
