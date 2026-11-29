@@ -1,0 +1,369 @@
+# Contrôleur des transactions allégé : PATCH /:id (UpdateTransactionUseCase) et GET ?periodId= (fenêtre dans le cas d'usage), mêmes réponses et mêmes erreurs qu'avant.
+# Lancement : npx httpyac send --all http/transactions-controller-allege.http --var port=<PORT> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; utilisateurs, comptes et catégories sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+{{
+  const paris = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const base = new Date(paris.format(new Date()) + 'T00:00:00Z');
+  exports.day = (offset) => new Date(base.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  exports.today = exports.day(0);
+  exports.dm60 = exports.day(-60);
+  exports.dm10 = exports.day(-10);
+  exports.dm1 = exports.day(-1);
+  exports.dp12 = exports.day(12);
+  exports.dp30 = exports.day(30);
+}}
+
+### Alice (propriétaire jetable)
+# @name alice
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "tca-alice-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Bob (autre utilisateur connecté)
+# @name bob
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "tca-bob-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte 1
+# @name acc1
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "tca1-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Compte 2 (autre compte d'Alice : virement et références étrangères)
+# @name acc2
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "tca2-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Catégorie Salaire du compte 1
+# @name sal
+POST {{baseUrl}}/{{acc1.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "Salaire", "color": "#22aa55", "type": "income" }
+
+?? status == 201
+
+### Catégorie Courses du compte 1
+# @name courses
+POST {{baseUrl}}/{{acc1.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#aa2255", "type": "expense" }
+
+?? status == 201
+
+### Catégorie du compte 2 (étrangère au compte 1)
+# @name foreignCat
+POST {{baseUrl}}/{{acc2.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "Etrangere", "color": "#aabbcc", "type": "expense" }
+
+?? status == 201
+
+### Tag du compte 2 (étranger au compte 1)
+# @name foreignTag
+POST {{baseUrl}}/{{acc2.id}}/tags
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "T", "color": "#aabbcc" }
+
+?? status == 201
+
+### Période active du compte 1
+# @name per1
+POST {{baseUrl}}/{{acc1.id}}/periods
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "startDate": "{{dm60}}", "endDate": "{{dp30}}", "budgets": [] }
+
+?? status == 201
+
+### Période du compte 2
+# @name per2
+POST {{baseUrl}}/{{acc2.id}}/periods
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "startDate": "{{dm60}}", "endDate": "{{dp30}}", "budgets": [] }
+
+?? status == 201
+
+### Salaire marqué déclencheur de période
+PATCH {{baseUrl}}/{{acc1.id}}/categories/{{sal.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "isPeriodTrigger": true }
+
+?? status == 200
+
+### Transaction simple
+# @name tx
+POST {{baseUrl}}/{{acc1.id}}/transactions
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{courses.id}}", "date": "{{dm10}}", "description": "Cafe", "amount": "-500" }
+
+?? status == 201
+
+# ======================================================================
+# CA2 : ordre des contrôles du PATCH
+# ======================================================================
+
+### null refusé avant toute lecture : id inconnu mais date null -> 400 (pas 404)
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/00000000-0000-4000-8000-000000000000
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "date": null }
+
+?? status == 400
+?? body contains date must not be null
+
+### amount null : 400
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "amount": null }
+
+?? status == 400
+
+### id inconnu : 404
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/00000000-0000-4000-8000-000000000000
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "description": "x" }
+
+?? status == 404
+
+### Transaction du compte 1 demandée via le compte 2 : 404
+PATCH {{baseUrl}}/{{acc2.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "description": "x" }
+
+?? status == 404
+
+### Autre utilisateur connecté : 404
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{bob.access_token}}
+Content-Type: application/json
+
+{ "description": "x" }
+
+?? status == 404
+
+### Anonyme : 401
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Content-Type: application/json
+
+{ "description": "x" }
+
+?? status == 401
+
+### Catégorie d'un autre compte : 400
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{foreignCat.id}}" }
+
+?? status == 400
+
+### Tag d'un autre compte : 400
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "tagIds": ["{{foreignTag.id}}"] }
+
+?? status == 400
+
+### La transaction est intacte après tous ces refus
+GET {{baseUrl}}/{{acc1.id}}/transactions?ids={{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? body contains "description":"Cafe"
+?? body contains "amount":"-500"
+?? body contains "categoryId":"{{courses.id}}"
+
+### Modification simple : seuls les champs fournis changent
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "description": "Cafe creme", "amount": "-650", "categoryId": null }
+
+?? status == 200
+?? body contains "description":"Cafe creme"
+?? body contains "amount":"-650"
+?? body contains "categoryId":null
+?? js response.parsedBody.date.slice(0, 10) == {{dm10}}
+?? js JSON.stringify(response.parsedBody).includes('periodSwitch') == false
+
+### reconciled et pending ensemble : 400
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "reconciled": true, "pending": true }
+
+?? status == 400
+
+# ======================================================================
+# CA2 : sortie du pending d'une paie (date du jour, bascule, periodSwitch)
+# ======================================================================
+
+### Paie prévue dans 12 jours (pending)
+# @name pay
+POST {{baseUrl}}/{{acc1.id}}/transactions
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{sal.id}}", "date": "{{dp12}}", "description": "Salaire", "amount": "250000", "pending": true }
+
+?? status == 201
+?? js JSON.stringify(response.parsedBody).includes('periodSwitch') == false
+
+### Pointer la paie : date du jour, bascule de période dans la réponse
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{pay.id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "reconciled": true }
+
+?? status == 200
+?? js response.parsedBody.date.slice(0, 10) == {{today}}
+?? js response.parsedBody.pending == false
+?? js response.parsedBody.periodSwitch.dateChanged == true
+?? js response.parsedBody.periodSwitch.closed.endDate == {{dm1}}
+?? js response.parsedBody.periodSwitch.opened.startDate == {{today}}
+
+### Une seule période active après la bascule
+GET {{baseUrl}}/{{acc1.id}}/periods
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js response.parsedBody.filter(p => p.isActive).length == 1
+?? js response.parsedBody.length == 2
+
+# ======================================================================
+# CA2 : côté de virement, jamais de date du jour ni de bascule
+# ======================================================================
+
+### Virement du compte 1 vers le compte 2
+# @name tr
+POST {{baseUrl}}/{{acc1.id}}/transactions/transfer
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "destinationAccountId": "{{acc2.id}}", "date": "{{dm10}}", "description": "Virement", "amount": "5000" }
+
+?? status == 201
+
+### Côté du virement : description modifiée sans bascule (200)
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tr[0].id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "pending": true }
+
+?? status == 200
+?? js response.parsedBody.pending == true
+
+### Sortie du pending du côté de virement : garde sa date, pas de periodSwitch
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tr[0].id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "pending": false }
+
+?? status == 200
+?? js response.parsedBody.pending == false
+?? js response.parsedBody.date.slice(0, 10) == {{dm10}}
+?? js JSON.stringify(response.parsedBody).includes('periodSwitch') == false
+
+### Le montant d'un côté de virement suit l'autre côté
+PATCH {{baseUrl}}/{{acc1.id}}/transactions/{{tr[0].id}}
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "amount": "-7000" }
+
+?? status == 200
+
+### L'autre côté a suivi
+GET {{baseUrl}}/{{acc2.id}}/transactions?ids={{tr[1].id}}
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js JSON.stringify(response.parsedBody).includes('7000') == true
+
+# ======================================================================
+# CA3 : GET liste avec periodId
+# ======================================================================
+
+### Liste filtrée par la période d'origine du compte 1 (clôturée par la bascule)
+GET {{baseUrl}}/{{acc1.id}}/transactions?periodId={{per1.id}}
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? body contains "description":"Cafe creme"
+
+### Période inconnue : 404
+GET {{baseUrl}}/{{acc1.id}}/transactions?periodId=00000000-0000-4000-8000-000000000000
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 404
+
+### Période d'un autre compte : 404
+GET {{baseUrl}}/{{acc1.id}}/transactions?periodId={{per2.id}}
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 404
+
+### Dates saisies en ET avec la fenêtre : une date hors fenêtre ne ramène rien
+GET {{baseUrl}}/{{acc1.id}}/transactions?periodId={{per1.id}}&startDate={{dp30}}
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 0
+
+### Autre utilisateur connecté : liste d'un compte qui n'est pas le sien
+GET {{baseUrl}}/{{acc1.id}}/transactions?periodId={{per1.id}}
+Authorization: Bearer {{bob.access_token}}
+
+?? js response.statusCode >= 400

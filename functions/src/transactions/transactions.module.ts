@@ -4,6 +4,7 @@ import { TransactionRepository } from './domain/transaction.repository.interface
 import { SupabaseTransactionRepository } from './infrastructure/supabase-transaction.repository';
 import { GetTransactionsByAccountUseCase } from './application/get-transactions-by-account.use-case';
 import { CreateTransactionUseCase } from './application/create-transaction.use-case';
+import { UpdateTransactionUseCase } from './application/update-transaction.use-case';
 import { PredictCategoryUseCase } from './application/predict-category.use-case';
 import { BulkCreateTransactionsUseCase } from './application/bulk-create-transactions.use-case';
 import { BulkUpdateTransactionsUseCase } from './application/bulk-update-transactions.use-case';
@@ -35,6 +36,7 @@ import { SmartRulesModule } from '../smart-rules/smart-rules.module';
     },
     GetTransactionsByAccountUseCase,
     CreateTransactionUseCase,
+    UpdateTransactionUseCase,
     PredictCategoryUseCase,
     BulkCreateTransactionsUseCase,
     BulkUpdateTransactionsUseCase,

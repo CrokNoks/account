@@ -20,21 +20,16 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
 import { GetTransactionsByAccountUseCase } from '../application/get-transactions-by-account.use-case';
 import { CreateTransactionUseCase } from '../application/create-transaction.use-case';
+import { UpdateTransactionUseCase } from '../application/update-transaction.use-case';
 import { PredictCategoryUseCase } from '../application/predict-category.use-case';
 import { BulkCreateTransactionsUseCase } from '../application/bulk-create-transactions.use-case';
 import { BulkUpdateTransactionsUseCase } from '../application/bulk-update-transactions.use-case';
 import { BulkDeleteTransactionsUseCase } from '../application/bulk-delete-transactions.use-case';
-import { UpdateTransferUseCase } from '../application/update-transfer.use-case';
 import { CreateTransferUseCase } from '../application/create-transfer.use-case';
-import { TransactionRepository } from '../domain/transaction.repository.interface';
-import { Transaction } from '../domain/transaction.entity';
-import { isLeavingPending, resolvePending } from '../domain/pending-rule';
-import { ApplyPeriodSwitchService } from '../../periods/application/apply-period-switch.service';
 import { rejectNullFields } from '../../shared/infrastructure/reject-null-fields';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
@@ -74,19 +69,16 @@ export class TransactionsController {
   constructor(
     private readonly getTransactionsByAccountUseCase: GetTransactionsByAccountUseCase,
     private readonly createTransactionUseCase: CreateTransactionUseCase,
+    private readonly updateTransactionUseCase: UpdateTransactionUseCase,
     private readonly bulkCreateTransactionsUseCase: BulkCreateTransactionsUseCase,
     private readonly bulkUpdateTransactionsUseCase: BulkUpdateTransactionsUseCase,
     private readonly bulkDeleteTransactionsUseCase: BulkDeleteTransactionsUseCase,
     private readonly createTransferUseCase: CreateTransferUseCase,
-    private readonly updateTransferUseCase: UpdateTransferUseCase,
     private readonly predictCategoryUseCase: PredictCategoryUseCase,
-    private readonly transactionRepository: TransactionRepository,
     @Inject(PeriodRepository)
     private readonly periodRepository: PeriodRepository,
     @Inject(CategoryRepository)
     private readonly categoryRepository: CategoryRepository,
-    private readonly references: AccountReferencesService,
-    private readonly periodSwitch: ApplyPeriodSwitchService,
   ) {}
 
   @Get('predict-category')
@@ -228,72 +220,16 @@ export class TransactionsController {
       'tagIds',
     ]);
 
-    const existing = ensureBelongsToAccount(
-      await this.transactionRepository.findById(id),
-      accountId,
-      'Transaction',
-    );
-
-    // Seules les références réellement fournies sont vérifiées.
-    await this.references.ensureReferences(accountId, {
-      categoryId: dto.categoryId,
-      tagIds: dto.tagIds,
-    });
-
-    // Pointer sort de l'attente (règle partagée avec la modification en lot)
-    const pending = resolvePending(
-      dto.reconciled,
-      dto.pending,
-      existing.pending,
-      existing.reconciled,
-    );
-
-    // Le DTO transformé porte toutes ses clés (undefined si absentes) :
-    // on ne garde que les champs réellement fournis.
-    const provided = Object.fromEntries(
-      Object.entries(dto).filter(([, value]) => value !== undefined),
-    ) as Partial<Omit<UpdateTransactionDto, 'date' | 'amount'>>;
-
-    const updated = new Transaction({
-      ...existing,
-      ...provided,
-      pending,
-      date: dto.date !== undefined ? parseDateOnly(dto.date) : existing.date,
-      amount:
-        dto.amount !== undefined ? parseCents(dto.amount) : existing.amount,
-      updatedAt: new Date(),
-    });
-
-    // Un côté de virement : montant et date suivent l'autre côté (règle dans
-    // UpdateTransferUseCase), jamais de bascule de période.
-    if (existing.metadata?.transferId) {
-      const stored = await this.updateTransferUseCase.execute({
+    const { transaction, periodSwitch } =
+      await this.updateTransactionUseCase.execute({
+        ...dto,
+        accountId,
+        id,
         userId: req.user.id,
-        existing,
-        updated,
+        date: dto.date !== undefined ? parseDateOnly(dto.date) : undefined,
+        amount: dto.amount !== undefined ? parseCents(dto.amount) : undefined,
       });
-      return toTransactionResponse(stored);
-    }
-
-    // Sortir du pending une paie : date du jour et bascule de période éventuelle
-    // (écriture atomique) ; sinon enregistrement comme avant.
-    const leaving = isLeavingPending(existing.pending, updated.pending);
-    const switched = await this.periodSwitch.process({
-      accountId,
-      mode: 'update',
-      transactions: [updated],
-      leavingPendingIds: new Set(leaving ? [updated.id] : []),
-    });
-    if (switched.written) {
-      return toTransactionResponse(
-        switched.transactions[0],
-        switched.periodSwitch,
-      );
-    }
-    const stored = await this.transactionRepository.save(
-      switched.transactions[0],
-    );
-    return toTransactionResponse(stored);
+    return toTransactionResponse(transaction, periodSwitch);
   }
 
   @Delete(':id')
