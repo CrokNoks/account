@@ -43,16 +43,15 @@ export class GetCategoryOverrunsChartUseCase {
     startPeriodId: string,
     endPeriodId: string,
   ): Promise<CategoryOverrunsChartResponse> {
-    const first = ensureBelongsToAccount(
-      await this.periodRepository.findById(startPeriodId),
-      accountId,
-      'Period',
-    );
-    const last = ensureBelongsToAccount(
-      await this.periodRepository.findById(endPeriodId),
-      accountId,
-      'Period',
-    );
+    // Lectures de tête indépendantes lancées ensemble, contrôles ensuite dans l'ordre historique.
+    const [foundFirst, foundLast, categories, allPeriods] = await Promise.all([
+      this.periodRepository.findById(startPeriodId),
+      this.periodRepository.findById(endPeriodId),
+      this.categoryRepository.findAllByAccount(accountId),
+      this.periodRepository.findAllByAccount(accountId),
+    ]);
+    const first = ensureBelongsToAccount(foundFirst, accountId, 'Period');
+    const last = ensureBelongsToAccount(foundLast, accountId, 'Period');
     if (first.isActive || last.isActive) {
       throw new DomainValidationError('Periods must be closed');
     }
@@ -62,8 +61,6 @@ export class GetCategoryOverrunsChartUseCase {
       );
     }
 
-    const categories =
-      await this.categoryRepository.findAllByAccount(accountId);
     const category = categories.find((c) => c.id === categoryId);
     if (!category) throw new NotFoundError('Category not found');
     if (
@@ -75,9 +72,7 @@ export class GetCategoryOverrunsChartUseCase {
       );
     }
 
-    const periods = closedPeriods(
-      await this.periodRepository.findAllByAccount(accountId),
-    )
+    const periods = closedPeriods(allPeriods)
       .filter(
         (p) =>
           p.startDate.getTime() >= first.startDate.getTime() &&

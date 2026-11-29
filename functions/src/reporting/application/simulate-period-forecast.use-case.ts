@@ -49,25 +49,40 @@ export class SimulatePeriodForecastUseCase {
     command: SimulatePeriodForecastCommand,
   ): Promise<PeriodForecastSimulationResponse> {
     const { accountId, periodId } = command;
-    const input = await loadPeriodForecastInput(
-      {
-        accountRepository: this.accountRepository,
-        periodRepository: this.periodRepository,
-        transactionRepository: this.transactionRepository,
-        categoryRepository: this.categoryRepository,
-      },
-      accountId,
-      periodId,
-    );
-
     const ids = command.budgets.map((b) => b.categoryId);
-    if (new Set(ids).size !== ids.length)
-      throw new DomainValidationError('Duplicated category in budgets');
-    await this.references.ensureCategories(accountId, ids);
+    const hasDuplicates = new Set(ids).size !== ids.length;
 
-    const savedBudgets = (
-      await this.budgetRepository.findAllByPeriod(periodId)
-    ).map((b) => ({ categoryId: b.categoryId, amount: b.amountAllocated }));
+    // Lectures indépendantes lancées ensemble. L'erreur de `ensureCategories` est
+    // gardée de côté pour être levée après les contrôles du chargement (même ordre
+    // qu'avant : compte/période, doublons, catégories).
+    const [input, savedRows, referencesError] = await Promise.all([
+      loadPeriodForecastInput(
+        {
+          accountRepository: this.accountRepository,
+          periodRepository: this.periodRepository,
+          transactionRepository: this.transactionRepository,
+          categoryRepository: this.categoryRepository,
+        },
+        accountId,
+        periodId,
+      ),
+      this.budgetRepository.findAllByPeriod(periodId),
+      hasDuplicates
+        ? Promise.resolve(null)
+        : this.references.ensureCategories(accountId, ids).then(
+            () => null,
+            (error: unknown) => error,
+          ),
+    ]);
+
+    if (hasDuplicates)
+      throw new DomainValidationError('Duplicated category in budgets');
+    if (referencesError) throw referencesError;
+
+    const savedBudgets = savedRows.map((b) => ({
+      categoryId: b.categoryId,
+      amount: b.amountAllocated,
+    }));
 
     const base = {
       startBalance: input.startBalance,

@@ -42,16 +42,13 @@ export class GetAnomaliesUseCase {
     let window: WindowPeriod;
 
     if (periodId) {
-      const period = ensureBelongsToAccount(
-        await this.periodRepository.findById(periodId),
-        accountId,
-        'Period',
-      );
+      const [foundPeriod, categories] = await Promise.all([
+        this.periodRepository.findById(periodId),
+        this.categoryRepository.findAllByAccount(accountId),
+      ]);
+      const period = ensureBelongsToAccount(foundPeriod, accountId, 'Period');
       targetStartDate = period.startDate;
-      window = toWindowPeriod(
-        period,
-        await this.categoryRepository.findAllByAccount(accountId),
-      );
+      window = toWindowPeriod(period, categories);
     } else {
       const today = todayDateOnly();
       targetStartDate = startOfMonthDateOnly(today);

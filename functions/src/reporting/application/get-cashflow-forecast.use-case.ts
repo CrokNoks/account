@@ -53,31 +53,29 @@ export class GetCashflowForecastUseCase {
     accountId: string,
     days: number = 90,
   ): Promise<CashflowForecastResponse> {
-    const account = await this.accountRepository.findById(accountId);
-    if (!account) throw new NotFoundError('Account not found');
-
-    // 1. Get current balance (up to today inclusive)
     const startDate = todayDateOnly();
     const tomorrow = addDaysDateOnly(startDate, 1);
-    const sumAll =
-      await this.transactionRepository.sumAmountByAccountBeforeDate(
-        accountId,
-        tomorrow,
-      );
-    const currentBalance = account.initialBalance + sumAll;
-
-    // 2. Get recurring transactions
-    const recurringTxs =
-      await this.recurringRepository.findAllByAccount(accountId);
-
     // Transactions lues pour reconnaître les échéances réglées : 31 jours avant aujourd'hui
     // (une facture payée en avance, retrouvée par son lien) et 7 jours après l'horizon.
     const lastDay = addDaysDateOnly(startDate, days);
-    const transactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+
+    // Lectures indépendantes lancées ensemble ; le contrôle du compte vient après l'attente.
+    const [account, sumAll, recurringTxs, transactions] = await Promise.all([
+      this.accountRepository.findById(accountId),
+      // 1. Solde courant (jusqu'à aujourd'hui inclus)
+      this.transactionRepository.sumAmountByAccountBeforeDate(
+        accountId,
+        tomorrow,
+      ),
+      // 2. Récurrentes
+      this.recurringRepository.findAllByAccount(accountId),
+      this.transactionRepository.findAllByAccountUnpaginated(accountId, {
         startDate: addDaysDateOnly(startDate, -TRANSACTIONS_LOOKBACK_DAYS),
         endDate: addDaysDateOnly(lastDay, EQUIVALENT_DAYS),
-      });
+      }),
+    ]);
+    if (!account) throw new NotFoundError('Account not found');
+    const currentBalance = account.initialBalance + sumAll;
     // Occurrences débordant de 7 jours de chaque côté de l'horizon : une transaction
     // ne règle qu'une occurrence, y compris une voisine hors de la vue.
     const occurrences = recurringTxs.flatMap((rt) =>

@@ -36,11 +36,13 @@ export class GetOverrunsByPeriodUseCase {
   ) {}
 
   async execute(accountId: string): Promise<OverrunsByPeriodResponse> {
-    const periods = closedPeriods(
-      await this.periodRepository.findAllByAccount(accountId),
-    ).sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
-    const categories =
-      await this.categoryRepository.findAllByAccount(accountId);
+    const [allPeriods, categories] = await Promise.all([
+      this.periodRepository.findAllByAccount(accountId),
+      this.categoryRepository.findAllByAccount(accountId),
+    ]);
+    const periods = closedPeriods(allPeriods).sort(
+      (a, b) => b.startDate.getTime() - a.startDate.getTime(),
+    );
     const names = new Map(categories.map((c) => [c.id, c.name]));
 
     const result: PeriodOverruns[] = [];

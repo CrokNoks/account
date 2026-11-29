@@ -45,34 +45,36 @@ export async function loadPeriodForecastInput(
   accountId: string,
   periodId: string,
 ): Promise<LoadedPeriodForecastInput> {
-  const account = await sources.accountRepository.findById(accountId);
-  const period = await sources.periodRepository.findById(periodId);
+  // Lectures indépendantes lancées ensemble ; les contrôles viennent après l'attente.
+  const [account, period, categories] = await Promise.all([
+    sources.accountRepository.findById(accountId),
+    sources.periodRepository.findById(periodId),
+    sources.categoryRepository.findAllByAccount(accountId),
+  ]);
   if (!account || !period || period.accountId !== accountId)
     throw new NotFoundError('Account or Period not found');
 
-  const categories =
-    await sources.categoryRepository.findAllByAccount(accountId);
-
   // Trois départs en un appel (calculés en base) : tout (prévu), pointées (En banque),
   // non pending (À venir). Une panne remonte, jamais un départ à 0.
-  const starts =
-    await sources.transactionRepository.sumAmountsBeforeDateByBalance(
+  // Fenêtre unique (domain/period-window) : période active = pas de borne haute
+  // au chargement, la prochaine paie est écartée par le filtre.
+  // Les deux lectures ne dépendent que de la période : lancées ensemble.
+  const window = toWindowPeriod(period, categories);
+  const [starts, loaded] = await Promise.all([
+    sources.transactionRepository.sumAmountsBeforeDateByBalance(
       accountId,
       period.startDate,
-    );
+    ),
+    sources.transactionRepository.findAllByAccountUnpaginated(accountId, {
+      startDate: period.startDate,
+      endDate: periodLoadEndDate(period),
+    }),
+  ]);
   const startBalance = account.initialBalance + starts.all;
   const startReconciled = account.initialBalance + starts.reconciled;
   const startNonPending = account.initialBalance + starts.nonPending;
   const reportsTotal = starts.all - starts.reconciled;
 
-  // Fenêtre unique (domain/period-window) : période active = pas de borne haute
-  // au chargement, la prochaine paie est écartée par le filtre.
-  const window = toWindowPeriod(period, categories);
-  const loaded =
-    await sources.transactionRepository.findAllByAccountUnpaginated(accountId, {
-      startDate: period.startDate,
-      endDate: periodLoadEndDate(period),
-    });
   const periodTransactions = filterPeriodWindow(loaded, window);
 
   const realByCategory = new Map<string, bigint>();

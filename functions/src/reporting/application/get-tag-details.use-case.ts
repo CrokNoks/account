@@ -55,23 +55,20 @@ export class GetTagDetailsUseCase {
     tagId: string,
     periodId?: string,
   ): Promise<TagDetails> {
-    const tag = await this.tagRepository.findById(tagId);
+    const [tag, categories, foundPeriod] = await Promise.all([
+      this.tagRepository.findById(tagId),
+      this.categoryRepository.findAllByAccount(accountId),
+      periodId ? this.periodRepository.findById(periodId) : null,
+    ]);
     if (!tag || tag.accountId !== accountId)
       throw new NotFoundError('Tag not found');
-
-    const categories =
-      await this.categoryRepository.findAllByAccount(accountId);
 
     let startDate: Date | undefined;
     let endDate: Date | undefined;
     let window: WindowPeriod | undefined;
 
     if (periodId) {
-      const period = ensureBelongsToAccount(
-        await this.periodRepository.findById(periodId),
-        accountId,
-        'Period',
-      );
+      const period = ensureBelongsToAccount(foundPeriod, accountId, 'Period');
       startDate = period.startDate;
       endDate = periodLoadEndDate(period);
       window = toWindowPeriod(period, categories);

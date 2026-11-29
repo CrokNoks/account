@@ -48,15 +48,12 @@ export class GetBudgetBreakdownUseCase {
     accountId: string,
     periodId: string,
   ): Promise<BudgetBreakdownResponse> {
-    const period = ensureBelongsToAccount(
-      await this.periodRepository.findById(periodId),
-      accountId,
-      'Period',
-    );
-
-    const categories =
-      await this.categoryRepository.findAllByAccount(accountId);
-    const budgets = await this.budgetRepository.findAllByPeriod(periodId);
+    const [foundPeriod, categories, budgets] = await Promise.all([
+      this.periodRepository.findById(periodId),
+      this.categoryRepository.findAllByAccount(accountId),
+      this.budgetRepository.findAllByPeriod(periodId),
+    ]);
+    const period = ensureBelongsToAccount(foundPeriod, accountId, 'Period');
 
     // Même fenêtre que le prévu (domain/period-window)
     const periodTransactions = filterPeriodWindow(

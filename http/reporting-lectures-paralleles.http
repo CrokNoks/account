@@ -1,0 +1,223 @@
+# Reporting : lectures indépendantes en parallèle, mêmes réponses et mêmes erreurs qu'avant (valeurs calculées à la main, en centimes).
+# Lancement : npx httpyac send --all http/reporting-lectures-paralleles.http --var port=<PORT> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Propriétaire jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "lectures-par-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur connecté
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "lectures-par-o-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte : solde de départ 1000,00 €
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "lectures-par-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Catégorie dépense Courses
+# @name dep
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Catégorie dépense Loyer
+# @name dep2
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Loyer", "color": "#223344", "type": "expense" }
+
+?? status == 201
+
+### Catégorie revenu
+# @name rev
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Salaire", "color": "#445566", "type": "income" }
+
+?? status == 201
+
+### Période : courses 400,00, loyer 800,00, salaire 2000,00
+# @name per
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-11-01", "endDate": "2026-11-30", "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "40000" },
+  { "categoryId": "{{dep2.id}}", "amountAllocated": "80000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 201
+
+### Salaire réel +1500,00
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-02", "description": "salaire", "amount": "150000", "categoryId": "{{rev.id}}" }
+
+?? status == 201
+
+### Courses réelles -500,00
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-03", "description": "courses", "amount": "-50000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+### Loyer réel -1000,00 en attente
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-04", "description": "loyer", "amount": "-100000", "categoryId": "{{dep2.id}}", "pending": true }
+
+?? status == 201
+
+### Sans catégorie -20,00 en attente
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-05", "description": "import", "amount": "-2000", "pending": true }
+
+?? status == 201
+
+### Stats : prévu = 100000 + 200000 - 150000 - 2000 = 148000
+# @name stats
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? body contains "plannedExpenses":"120000"
+?? body contains "plannedIncome":"200000"
+?? body contains "forecastBalance":"148000"
+
+### Simulation = budgets enregistrés : égale aux stats
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "40000" },
+  { "categoryId": "{{dep2.id}}", "amountAllocated": "80000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 200
+?? body contains "forecastBalance":"148000"
+?? body contains "delta":"0"
+
+### Détail du budget
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/budget-breakdown
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? body contains "Courses"
+
+### Évolution
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? body contains "{{per.id}}"
+
+### Rythme de dépense
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/spending-pace
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+
+### Trésorerie prévisionnelle
+GET {{baseUrl}}/{{account.id}}/reporting/cashflow
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+
+### Calendrier
+GET {{baseUrl}}/{{account.id}}/reporting/calendar?year=2026&month=11
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+
+### Même message d'erreur qu'avant : période inconnue (stats)
+GET {{baseUrl}}/{{account.id}}/periods/00000000-0000-4000-8000-000000000000/reporting/stats
+Authorization: Bearer {{login.access_token}}
+
+?? status == 404
+?? body contains "Account or Period not found"
+
+### Période inconnue + budgets en double : le 404 passe avant le 400 (simulation)
+POST {{baseUrl}}/{{account.id}}/periods/00000000-0000-4000-8000-000000000000/reporting/forecast-simulation
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "1" },
+  { "categoryId": "{{dep.id}}", "amountAllocated": "2" }
+] }
+
+?? status == 404
+?? body contains "Account or Period not found"
+
+### Budgets en double : 400 (simulation)
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "1" },
+  { "categoryId": "{{dep.id}}", "amountAllocated": "2" }
+] }
+
+?? status == 400
+?? body contains "Duplicated category in budgets"
+
+### Période inconnue (détail du budget)
+GET {{baseUrl}}/{{account.id}}/periods/00000000-0000-4000-8000-000000000000/reporting/budget-breakdown
+Authorization: Bearer {{login.access_token}}
+
+?? status == 404
+?? body contains "Period not found"
+
+### Un autre utilisateur connecté n'a pas accès aux stats
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+Authorization: Bearer {{other.access_token}}
+
+?? js response.statusCode >= 400
+
+### Un anonyme n'y a pas accès
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+
+?? status == 401

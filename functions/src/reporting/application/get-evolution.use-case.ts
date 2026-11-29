@@ -105,10 +105,16 @@ export class GetEvolutionUseCase {
     onlyClosed: boolean = false,
   ): Promise<EvolutionDataPoint[]> {
     const startedAt = Date.now();
-    const account = await this.accountRepository.findById(accountId);
+    const [account, allPeriods, categories, allTransactions] =
+      await Promise.all([
+        this.accountRepository.findById(accountId),
+        this.periodRepository.findAllByAccount(accountId),
+        this.categoryRepository.findAllByAccount(accountId),
+        this.transactionRepository.findAllByAccountUnpaginated(accountId),
+      ]);
     if (!account) throw new NotFoundError('Account not found');
 
-    let periods = await this.periodRepository.findAllByAccount(accountId);
+    let periods = allPeriods;
 
     if (onlyClosed) {
       periods = periods.filter((p) => !p.isActive);
@@ -117,12 +123,7 @@ export class GetEvolutionUseCase {
     // Sort periods chronologically
     periods.sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
 
-    const categories =
-      await this.categoryRepository.findAllByAccount(accountId);
     const result: EvolutionDataPoint[] = [];
-
-    const allTransactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId);
 
     // Un seul tri et des sommes préfixes : le départ de chaque période se lit,
     // sa fenêtre est une tranche de l'historique trié (voir `windowSlice`).

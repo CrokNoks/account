@@ -442,6 +442,34 @@ describe('SimulatePeriodForecastUseCase', () => {
       DomainValidationError,
     );
   });
+
+  it('keeps the error order with parallel reads: account/period, then duplicates, then categories', async () => {
+    refs.ensureCategories.mockRejectedValue(
+      new DomainValidationError('Category does not belong to this account'),
+    );
+    accounts.findById.mockResolvedValue(null);
+    await expect(run([body('A', 1), body('A', 2)])).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await expect(run([body('foreign', 1)])).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+
+    accounts.findById.mockResolvedValue(
+      new Account({
+        id: 'acc-1',
+        name: 'Courant',
+        ownerId: 'u-1',
+        initialBalance: BigInt(100000),
+      }),
+    );
+    await expect(run([body('A', 1), body('A', 2)])).rejects.toThrow(
+      'Duplicated category in budgets',
+    );
+    await expect(run([body('foreign', 1)])).rejects.toThrow(
+      'Category does not belong to this account',
+    );
+  });
 });
 
 describe('SimulatePeriodForecastUseCase : fenêtre de période (factures réservées)', () => {

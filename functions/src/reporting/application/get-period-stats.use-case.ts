@@ -58,6 +58,20 @@ export class GetPeriodStatsUseCase {
     accountId: string,
     periodId: string,
   ): Promise<PeriodStatsResponse> {
+    // Les budgets ne dépendent pas du chargement : lus ensemble.
+    const [loadedInput, budgets] = await Promise.all([
+      loadPeriodForecastInput(
+        {
+          accountRepository: this.accountRepository,
+          periodRepository: this.periodRepository,
+          transactionRepository: this.transactionRepository,
+          categoryRepository: this.categoryRepository,
+        },
+        accountId,
+        periodId,
+      ),
+      this.budgetRepository.findAllByPeriod(periodId),
+    ]);
     const {
       categories,
       startBalance,
@@ -67,17 +81,7 @@ export class GetPeriodStatsUseCase {
       periodTransactions,
       realByCategory,
       uncategorized,
-    } = await loadPeriodForecastInput(
-      {
-        accountRepository: this.accountRepository,
-        periodRepository: this.periodRepository,
-        transactionRepository: this.transactionRepository,
-        categoryRepository: this.categoryRepository,
-      },
-      accountId,
-      periodId,
-    );
-    const budgets = await this.budgetRepository.findAllByPeriod(periodId);
+    } = loadedInput;
 
     const {
       realIncome,

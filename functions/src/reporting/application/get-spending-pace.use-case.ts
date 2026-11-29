@@ -44,15 +44,14 @@ export class GetSpendingPaceUseCase {
     periodId: string,
     today: Date = todayDateOnly(),
   ): Promise<SpendingPaceResponse> {
-    const account = await this.accountRepository.findById(accountId);
-    const period = await this.periodRepository.findById(periodId);
-    if (!account || !period || period.accountId !== accountId)
-      throw new NotFoundError('Account or Period not found');
-
-    const [categories, allPeriods] = await Promise.all([
+    const [account, period, categories, allPeriods] = await Promise.all([
+      this.accountRepository.findById(accountId),
+      this.periodRepository.findById(periodId),
       this.categoryRepository.findAllByAccount(accountId),
       this.periodRepository.findAllByAccount(accountId),
     ]);
+    if (!account || !period || period.accountId !== accountId)
+      throw new NotFoundError('Account or Period not found');
     const categoryTypes = new Map(categories.map((c) => [c.id, c.type]));
 
     // Période active ou sans fin : jusqu'à aujourd'hui (sa fin n'est qu'indicative,
@@ -65,36 +64,41 @@ export class GetSpendingPaceUseCase {
     const previousPeriod = this.findPrevious(period, allPeriods);
 
     const window = toWindowPeriod(period, categories);
-    const transactions =
-      days > 0
-        ? filterPeriodWindow(
-            await this.transactionRepository.findAllByAccountUnpaginated(
-              accountId,
-              { startDate: period.startDate, endDate: last },
-            ),
-            window,
-          )
-        : [];
+    const previousEnd = previousPeriod
+      ? earliest(
+          previousPeriod.endDate ?? addDaysDateOnly(period.startDate, -1),
+          today,
+        )
+      : null;
+    const previousDays =
+      previousPeriod && previousEnd
+        ? daysBetween(previousPeriod.startDate, previousEnd)
+        : 0;
 
-    let previous: PaceWindow | null = null;
-    if (previousPeriod) {
-      const previousEnd = earliest(
-        previousPeriod.endDate ?? addDaysDateOnly(period.startDate, -1),
-        today,
-      );
-      const previousDays = daysBetween(previousPeriod.startDate, previousEnd);
-      previous = {
-        start: previousPeriod.startDate,
-        days: previousDays,
-        transactions:
-          previousDays > 0
-            ? await this.transactionRepository.findAllByAccountUnpaginated(
-                accountId,
-                { startDate: previousPeriod.startDate, endDate: previousEnd },
-              )
-            : [],
-      };
-    }
+    // Les deux lectures de transactions ne dépendent que des dates : lancées ensemble.
+    const [loaded, previousTransactions] = await Promise.all([
+      days > 0
+        ? this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+            startDate: period.startDate,
+            endDate: last,
+          })
+        : Promise.resolve([]),
+      previousPeriod && previousEnd && previousDays > 0
+        ? this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+            startDate: previousPeriod.startDate,
+            endDate: previousEnd,
+          })
+        : Promise.resolve([]),
+    ]);
+    const transactions = days > 0 ? filterPeriodWindow(loaded, window) : [];
+
+    const previous: PaceWindow | null = previousPeriod
+      ? {
+          start: previousPeriod.startDate,
+          days: previousDays,
+          transactions: previousTransactions,
+        }
+      : null;
 
     const pace = buildSpendingPace({
       start: period.startDate,

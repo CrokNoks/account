@@ -19,11 +19,13 @@ export async function loadPeriodOverruns(
   period: Period,
   categories: Category[],
 ): Promise<CategoryOverrun[]> {
-  const budgets = await budgetRepository.findAllByPeriod(period.id);
-  const transactions = await transactionRepository.findAllByAccountUnpaginated(
-    accountId,
-    { startDate: period.startDate, endDate: period.endDate || undefined },
-  );
+  const [budgets, transactions] = await Promise.all([
+    budgetRepository.findAllByPeriod(period.id),
+    transactionRepository.findAllByAccountUnpaginated(accountId, {
+      startDate: period.startDate,
+      endDate: period.endDate || undefined,
+    }),
+  ]);
   const budgetByCategory = new Map<string, bigint>(
     budgets.map((b) => [b.categoryId, b.amountAllocated]),
   );

@@ -32,14 +32,16 @@ export class GetPeriodComparisonUseCase {
     periodId1: string,
     periodId2: string,
   ): Promise<PeriodComparisonResponse> {
-    const stats1 = await this.getBudgetBreakdownUseCase.execute(
-      accountId,
-      periodId1,
-    );
-    const stats2 = await this.getBudgetBreakdownUseCase.execute(
-      accountId,
-      periodId2,
-    );
+    // Deux lectures indépendantes lancées ensemble ; l'erreur de la première période
+    // reste celle qui remonte si les deux échouent.
+    const [result1, result2] = await Promise.allSettled([
+      this.getBudgetBreakdownUseCase.execute(accountId, periodId1),
+      this.getBudgetBreakdownUseCase.execute(accountId, periodId2),
+    ]);
+    if (result1.status === 'rejected') throw result1.reason;
+    if (result2.status === 'rejected') throw result2.reason;
+    const stats1 = result1.value;
+    const stats2 = result2.value;
 
     return {
       income: this.compareGroups(stats1.income, stats2.income),

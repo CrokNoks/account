@@ -53,6 +53,16 @@ describe('GetPeriodComparisonUseCase', () => {
     );
   });
 
+  it('reports the error of the first period when both fail (parallel reads)', async () => {
+    getBreakdown.execute.mockImplementation((_: string, periodId: string) =>
+      periodId === 'p1'
+        ? new Promise((_res, rej) => setTimeout(() => rej(new Error('e1')), 20))
+        : Promise.reject(new Error('e2')),
+    );
+
+    await expect(useCase.execute('acc-1', 'p1', 'p2')).rejects.toThrow('e1');
+  });
+
   it('loads the breakdown of both periods', async () => {
     await useCase.execute('acc-1', 'p1', 'p2');
 

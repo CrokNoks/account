@@ -54,11 +54,13 @@ export class GetCalendarDataUseCase {
 
     // 1. Transactions du mois (affichées) + marge pour reconnaître les échéances réglées
     //    (jamais affichées : seulement appariées).
-    const readTransactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+    const [readTransactions, recurringTxs] = await Promise.all([
+      this.transactionRepository.findAllByAccountUnpaginated(accountId, {
         startDate: addDaysDateOnly(startDate, -TRANSACTIONS_MARGIN_DAYS),
         endDate: addDaysDateOnly(endDate, TRANSACTIONS_MARGIN_DAYS),
-      });
+      }),
+      this.recurringRepository.findAllByAccount(accountId),
+    ]);
     const actualTransactions = readTransactions.filter(
       (t) => t.date >= startDate && t.date <= endDate,
     );
@@ -74,8 +76,6 @@ export class GetCalendarDataUseCase {
     }));
 
     // 2. Project recurring transactions for future days in the same month
-    const recurringTxs =
-      await this.recurringRepository.findAllByAccount(accountId);
 
     // Occurrences du mois débordant de 7 jours : une transaction ne règle qu'une occurrence,
     // y compris une voisine hors du mois. Réglée, quelle que soit la date de la transaction

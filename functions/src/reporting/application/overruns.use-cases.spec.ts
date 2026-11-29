@@ -292,6 +292,21 @@ describe('Overruns use cases', () => {
       ).rejects.toBeInstanceOf(DomainValidationError);
     });
 
+    it("garde l'ordre des erreurs malgré les lectures parallèles", async () => {
+      // période inconnue + catégorie inconnue : la période d'abord
+      await expect(
+        chart.execute('acc-1', 'inconnue', 'nope', 'p3'),
+      ).rejects.toThrow('Period not found');
+      // période active + catégorie inconnue : « fermées » avant « catégorie »
+      await expect(
+        chart.execute('acc-1', 'inconnue', 'p1', 'p4'),
+      ).rejects.toThrow('Periods must be closed');
+      // ordre inversé + catégorie inconnue : l'ordre des périodes avant la catégorie
+      await expect(
+        chart.execute('acc-1', 'inconnue', 'p3', 'p1'),
+      ).rejects.toThrow('Start period must not be after end period');
+    });
+
     it('trace overruns_chart_built sans montant ni libellé', async () => {
       await chart.execute('acc-1', 'courses', 'p1', 'p3');
       expect(logSpy).toHaveBeenCalledWith({
