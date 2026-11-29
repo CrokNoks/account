@@ -500,6 +500,19 @@ describe('SupabaseTransactionRepository ids filter', () => {
     expect(calls).toContainEqual(['in', 'id', ids]);
   });
 
+  it('reads a large id list in chunks of 200, all within the account', async () => {
+    const { repository, calls } = listChain();
+    const many = Array.from({ length: 450 }, (_, i) => `id-${i}`);
+
+    await repository.findAllByAccountUnpaginated('acc-1', { ids: many });
+
+    const inCalls = calls.filter(([n, col]) => n === 'in' && col === 'id');
+    expect(inCalls.map(([, , chunk]) => (chunk as string[]).length)).toEqual([
+      200, 200, 50,
+    ]);
+    expect(calls.filter(([n]) => n === 'eq')).toHaveLength(3);
+  });
+
   it('adds no id filter without ids', async () => {
     const { repository, calls } = listChain();
 

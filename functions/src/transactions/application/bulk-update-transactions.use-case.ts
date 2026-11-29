@@ -38,7 +38,9 @@ export class BulkUpdateTransactionsUseCase {
     // Tout est vérifié avant la première écriture : un id inconnu ou d'un
     // autre compte (même réponse) annule toute l'opération.
     const transactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId);
+      await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+        ids,
+      });
     const byId = new Map(transactions.map((t) => [t.id, t]));
     const targets = ids.map((id) => byId.get(id));
     if (targets.some((tx) => !tx)) {

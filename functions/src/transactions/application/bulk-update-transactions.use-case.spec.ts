@@ -48,9 +48,15 @@ describe('BulkUpdateTransactionsUseCase', () => {
       ),
     };
     repository = {
-      findAllByAccountUnpaginated: jest
-        .fn()
-        .mockResolvedValue([tx('t1'), tx('t2'), tx('t3')]),
+      // Comme la base : seules les lignes du compte portant un id demandé.
+      findAllByAccountUnpaginated: jest.fn(
+        (_accountId: string, options?: { ids?: string[] }) =>
+          Promise.resolve(
+            [tx('t1'), tx('t2'), tx('t3')].filter(
+              (t) => !options?.ids || options.ids.includes(t.id),
+            ),
+          ),
+      ),
       updateMany: jest.fn().mockResolvedValue(undefined),
       save: jest.fn(),
     };
@@ -73,6 +79,7 @@ describe('BulkUpdateTransactionsUseCase', () => {
 
     expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledWith(
       'acc-1',
+      { ids: ['t1', 't3'] },
     );
     expect(saved().map((t) => t.id)).toEqual(['t1', 't3']);
     expect(saved().every((t) => t.categoryId === 'cat-new')).toBe(true);
@@ -121,6 +128,32 @@ describe('BulkUpdateTransactionsUseCase', () => {
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repository.updateMany).not.toHaveBeenCalled();
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('CA2 — reads only the distinct requested ids, never the whole history', async () => {
+    await useCase.execute({
+      accountId: 'acc-1',
+      ids: ['t2', 't2', 't1'],
+      data: { reconciled: true },
+    });
+
+    expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledTimes(1);
+    expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledWith(
+      'acc-1',
+      { ids: ['t2', 't1'] },
+    );
+  });
+
+  it('refuses a mix of valid, duplicated and foreign ids without any write', async () => {
+    await expect(
+      useCase.execute({
+        accountId: 'acc-1',
+        ids: ['t1', 't1', 'foreign', 't2'],
+        data: { reconciled: true },
+      }),
+    ).rejects.toThrow('Transaction not found');
+    expect(repository.updateMany).not.toHaveBeenCalled();
+    expect(periodSwitch.process).not.toHaveBeenCalled();
   });
 
   it('updates a duplicated id only once', async () => {

@@ -38,9 +38,15 @@ describe('BulkDeleteTransactionsUseCase', () => {
 
   beforeEach(() => {
     repository = {
-      findAllByAccountUnpaginated: jest
-        .fn()
-        .mockResolvedValue([tx('t1'), tx('t2')]),
+      // Comme la base : seules les lignes du compte portant un id demandé.
+      findAllByAccountUnpaginated: jest.fn(
+        (_accountId: string, options?: { ids?: string[] }) =>
+          Promise.resolve(
+            [tx('t1'), tx('t2')].filter(
+              (t) => !options?.ids || options.ids.includes(t.id),
+            ),
+          ),
+      ),
       findById: jest.fn(),
       findTransferSides: jest.fn().mockResolvedValue([]),
       deleteMany: jest.fn().mockResolvedValue(undefined),
@@ -70,9 +76,37 @@ describe('BulkDeleteTransactionsUseCase', () => {
 
     expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledWith(
       'acc-1',
+      { ids: ['t1', 't2'] },
     );
     expect(repository.deleteMany.mock.calls).toEqual([[['t1', 't2']]]);
     expect(repository.delete).not.toHaveBeenCalled();
+  });
+
+  it('CA3 — reads the distinct requested ids once, and a duplicated id is deleted once', async () => {
+    await useCase.execute({
+      userId: 'user-1',
+      accountId: 'acc-1',
+      ids: ['t2', 't2', 't1'],
+    });
+
+    expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledTimes(1);
+    expect(repository.findAllByAccountUnpaginated).toHaveBeenCalledWith(
+      'acc-1',
+      { ids: ['t2', 't1'] },
+    );
+    expect(repository.deleteMany.mock.calls).toEqual([[['t1', 't2']]]);
+  });
+
+  it('refuses a mix of valid, duplicated and foreign ids without any deletion', async () => {
+    await expect(
+      useCase.execute({
+        userId: 'user-1',
+        accountId: 'acc-1',
+        ids: ['t1', 't1', 'foreign', 't2'],
+      }),
+    ).rejects.toThrow('Transaction not found');
+    expect(repository.deleteMany).not.toHaveBeenCalled();
+    expect(accounts.findById).not.toHaveBeenCalled();
   });
 
   it('answers 404 and deletes nothing when an id does not belong to the account', async () => {

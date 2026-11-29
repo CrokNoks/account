@@ -37,18 +37,17 @@ export class BulkDeleteTransactionsUseCase {
 
     // Tout est vérifié avant la première suppression : un id inconnu ou d'un
     // autre compte (même réponse) annule toute l'opération.
+    // Seules les transactions demandées sont lues (jamais l'historique du compte).
     const transactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId);
-    const requested = new Set(ids);
+      await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+        ids,
+      });
     const known = new Set(transactions.map((t) => t.id));
     if (ids.some((id) => !known.has(id))) {
       throw new NotFoundError('Transaction not found');
     }
 
-    await this.deleteWithOtherSides(
-      transactions.filter((t) => requested.has(t.id)),
-      userId,
-    );
+    await this.deleteWithOtherSides(transactions, userId);
   }
 
   async deleteOne(command: DeleteTransactionCommand): Promise<void> {

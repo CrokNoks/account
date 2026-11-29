@@ -39,6 +39,9 @@ interface TransactionRow {
   transaction_tags?: TransactionTagRow[];
 }
 
+/** Nombre maximal d'ids par requête (longueur d'URL PostgREST). */
+const IDS_CHUNK_SIZE = 200;
+
 @Injectable()
 export class SupabaseTransactionRepository implements TransactionRepository {
   constructor(
@@ -156,6 +159,20 @@ export class SupabaseTransactionRepository implements TransactionRepository {
     accountId: string,
     options?: FindAllTransactionsOptions,
   ): Promise<Transaction[]> {
+    // `.in('id', …)` passe dans l'URL : un gros lot est lu par paquets.
+    if (options?.ids && options.ids.length > IDS_CHUNK_SIZE) {
+      const found: Transaction[] = [];
+      for (let i = 0; i < options.ids.length; i += IDS_CHUNK_SIZE) {
+        found.push(
+          ...(await this.findAllByAccountUnpaginated(accountId, {
+            ...options,
+            ids: options.ids.slice(i, i + IDS_CHUNK_SIZE),
+          })),
+        );
+      }
+      return found;
+    }
+
     const select =
       options?.tagIds && options.tagIds.length > 0
         ? '*, transaction_tags!inner(tag_id)'
