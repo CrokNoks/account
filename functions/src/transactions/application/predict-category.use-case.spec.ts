@@ -5,7 +5,7 @@ import { Transaction } from '../domain/transaction.entity';
 
 describe('PredictCategoryUseCase', () => {
   let repository: { findAllByAccountUnpaginated: jest.Mock };
-  let matchRules: { execute: jest.Mock };
+  let matchRules: { execute: jest.Mock; executeMany: jest.Mock };
   let useCase: PredictCategoryUseCase;
 
   const history = (description: string, categoryId: string | null) =>
@@ -25,6 +25,13 @@ describe('PredictCategoryUseCase', () => {
     };
     matchRules = {
       execute: jest.fn().mockResolvedValue({ categoryId: null, tagIds: [] }),
+      executeMany: jest.fn((accountId: string, descriptions: string[]) =>
+        Promise.all(
+          descriptions.map(
+            (d) => matchRules.execute(accountId, d) as Promise<unknown>,
+          ),
+        ),
+      ),
     };
     useCase = new PredictCategoryUseCase(
       repository as unknown as TransactionRepository,
@@ -313,6 +320,16 @@ describe('PredictCategoryUseCase', () => {
       await useCase.executeMany('acc-1', ['NETFLIX', 'SPOTIFY']);
 
       expect(repository.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+    });
+
+    it('CA1 — asks the rules once for all eligible descriptions (short ones skipped)', async () => {
+      await useCase.executeMany('acc-1', ['NETFLIX', 'ab', 'SPOTIFY', '']);
+
+      expect(matchRules.executeMany).toHaveBeenCalledTimes(1);
+      expect(matchRules.executeMany).toHaveBeenCalledWith('acc-1', [
+        'NETFLIX',
+        'SPOTIFY',
+      ]);
     });
   });
 });

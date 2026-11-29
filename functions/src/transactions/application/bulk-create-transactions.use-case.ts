@@ -59,16 +59,22 @@ export class BulkCreateTransactionsUseCase {
       await this.references.ensureReferences(accountId, dto);
     }
 
+    // Règles intelligentes : lues une seule fois pour toutes les lignes sans catégorie.
+    const ruleMatches = await this.matchRulesUseCase.executeMany(
+      accountId,
+      transactions
+        .filter((dto) => !dto.categoryId)
+        .map((dto) => dto.description),
+    );
+    let nextMatch = 0;
+
     for (const dto of transactions) {
       let categoryId = dto.categoryId;
       let tagIds = dto.tagIds || [];
 
-      // If no category provided, try to apply rules
+      // If no category provided, apply the rule match of the line
       if (!categoryId) {
-        const ruleMatch = await this.matchRulesUseCase.execute(
-          accountId,
-          dto.description,
-        );
+        const ruleMatch = ruleMatches[nextMatch++];
         if (ruleMatch.categoryId) categoryId = ruleMatch.categoryId;
         if (ruleMatch.tagIds.length > 0)
           tagIds = [...tagIds, ...ruleMatch.tagIds];

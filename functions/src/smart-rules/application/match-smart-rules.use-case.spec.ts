@@ -70,4 +70,41 @@ describe('MatchSmartRulesUseCase', () => {
       tagIds: [],
     });
   });
+
+  describe('executeMany', () => {
+    it('CA1 — reads the account rules once for N descriptions, same result per line', async () => {
+      repository.findAllByAccount.mockResolvedValue([
+        rule('carrefour', 1, 'cat-courses'),
+        rule('carrefour essence', 10, 'cat-carburant', ['tag-auto']),
+      ]);
+
+      const result = await useCase.executeMany('acc-1', [
+        'CB CARREFOUR ESSENCE',
+        'CB CARREFOUR',
+        'SNCF',
+      ]);
+
+      expect(repository.findAllByAccount).toHaveBeenCalledTimes(1);
+      expect(result).toEqual([
+        { categoryId: 'cat-carburant', tagIds: ['tag-auto'] },
+        { categoryId: 'cat-courses', tagIds: [] },
+        { categoryId: null, tagIds: [] },
+      ]);
+    });
+
+    it('does not read the rules for an empty list', async () => {
+      expect(await useCase.executeMany('acc-1', [])).toEqual([]);
+      expect(repository.findAllByAccount).not.toHaveBeenCalled();
+    });
+
+    it('returns no match for every line of an account without rules', async () => {
+      repository.findAllByAccount.mockResolvedValue([]);
+
+      expect(await useCase.executeMany('acc-1', ['a b c', 'd e f'])).toEqual([
+        { categoryId: null, tagIds: [] },
+        { categoryId: null, tagIds: [] },
+      ]);
+      expect(repository.findAllByAccount).toHaveBeenCalledTimes(1);
+    });
+  });
 });

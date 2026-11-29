@@ -9,7 +9,7 @@ import { DomainValidationError } from '../../shared/domain/errors';
 describe('BulkCreateTransactionsUseCase', () => {
   let periodSwitch: { process: jest.Mock };
   let repository: { saveMany: jest.Mock; save: jest.Mock };
-  let matchRules: { execute: jest.Mock };
+  let matchRules: { execute: jest.Mock; executeMany: jest.Mock };
   let useCase: BulkCreateTransactionsUseCase;
   let refs: jest.Mocked<AccountReferencesService>;
 
@@ -37,6 +37,13 @@ describe('BulkCreateTransactionsUseCase', () => {
     };
     matchRules = {
       execute: jest.fn().mockResolvedValue({ categoryId: null, tagIds: [] }),
+      executeMany: jest.fn((accountId: string, descriptions: string[]) =>
+        Promise.all(
+          descriptions.map(
+            (d) => matchRules.execute(accountId, d) as Promise<unknown>,
+          ),
+        ),
+      ),
     };
     refs = {
       ensureReferences: jest.fn().mockResolvedValue(undefined),
@@ -95,6 +102,23 @@ describe('BulkCreateTransactionsUseCase', () => {
     expect(matchRules.execute).toHaveBeenCalledWith('acc-1', 'CB CARREFOUR');
     expect(tx.categoryId).toBe('cat-courses');
     expect(tx.tagIds).toEqual(['tag-user', 'tag-rule']);
+  });
+
+  it('CA1 — asks the rules once for all lines without category', async () => {
+    await useCase.execute({
+      accountId: 'acc-1',
+      transactions: [
+        line(),
+        line({ categoryId: 'cat-manual' }),
+        line({ description: 'SNCF' }),
+      ],
+    });
+
+    expect(matchRules.executeMany).toHaveBeenCalledTimes(1);
+    expect(matchRules.executeMany).toHaveBeenCalledWith('acc-1', [
+      'CB CARREFOUR',
+      'SNCF',
+    ]);
   });
 
   it('does not call smart rules when a category is provided', async () => {

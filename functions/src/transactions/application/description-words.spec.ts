@@ -248,7 +248,11 @@ describe('accuracy before / after (anonymised set)', () => {
         .mockResolvedValue(trainingTransactions()),
     };
     const matchRules = {
-      execute: jest.fn().mockResolvedValue({ categoryId: null, tagIds: [] }),
+      executeMany: jest.fn((_a: string, descriptions: string[]) =>
+        Promise.resolve(
+          descriptions.map(() => ({ categoryId: null, tagIds: [] })),
+        ),
+      ),
     };
     const useCase = new PredictCategoryUseCase(
       repository as unknown as TransactionRepository,

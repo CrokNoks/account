@@ -33,19 +33,24 @@ export class PredictCategoryUseCase {
     descriptions: string[],
   ): Promise<Prediction[]> {
     let model: Promise<PredictionModel | null> | undefined;
-    const results: Prediction[] = [];
 
-    for (const description of descriptions) {
-      if (!description || description.trim().length < 3) {
+    // 1. Règles intelligentes d'abord (configuration explicite), lues une seule
+    // fois pour toutes les lignes éligibles.
+    const eligible = descriptions.map((d) => !!d && d.trim().length >= 3);
+    const matches = await this.matchRulesUseCase.executeMany(
+      accountId,
+      descriptions.filter((_, i) => eligible[i]),
+    );
+
+    const results: Prediction[] = [];
+    let next = 0;
+    for (const [i, description] of descriptions.entries()) {
+      if (!eligible[i]) {
         results.push({ categoryId: null });
         continue;
       }
 
-      // 1. Règles intelligentes d'abord (configuration explicite)
-      const ruleMatch = await this.matchRulesUseCase.execute(
-        accountId,
-        description,
-      );
+      const ruleMatch = matches[next++];
       if (ruleMatch.categoryId || ruleMatch.tagIds.length > 0) {
         results.push({
           categoryId: ruleMatch.categoryId,
