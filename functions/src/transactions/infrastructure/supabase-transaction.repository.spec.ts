@@ -461,6 +461,68 @@ describe('SupabaseTransactionRepository returns the rows as stored', () => {
   });
 });
 
+describe('SupabaseTransactionRepository read-back of a large write', () => {
+  const setup = (failOnCall?: number) => {
+    const inCalls: string[][] = [];
+    const from = jest.fn().mockReturnValue({
+      select: () => ({
+        in: (_col: string, ids: string[]) => {
+          inCalls.push(ids);
+          const fail = failOnCall === inCalls.length;
+          return {
+            returns: () =>
+              Promise.resolve(
+                fail
+                  ? { data: null, error: { message: 'boom' } }
+                  : {
+                      // lignes relues dans le désordre, avec le libellé de la base
+                      data: [...ids].reverse().map((id) => ({
+                        ...rowOf(tx({ id } as never)),
+                        id,
+                        description: 'relue',
+                      })),
+                      error: null,
+                    },
+              ),
+          };
+        },
+      }),
+    });
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: null });
+    const repository = new SupabaseTransactionRepository({
+      rpc,
+      from,
+    } as unknown as SupabaseClient);
+    return { repository, inCalls };
+  };
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => tx({ description: `ligne ${i}` }));
+
+  it('reads back 450 written ids in chunks of 100 and returns every row in input order', async () => {
+    const { repository, inCalls } = setup();
+    const written = many(450);
+
+    const stored = await repository.saveMany(written);
+
+    expect(inCalls.map((c) => c.length)).toEqual([100, 100, 100, 100, 50]);
+    expect(stored.map((t) => t.id)).toEqual(written.map((t) => t.id));
+    expect(stored.every((t) => t.description === 'relue')).toBe(true);
+  });
+
+  it('falls back to the written rows when a chunk cannot be read back', async () => {
+    const { repository } = setup(2);
+    const written = many(450);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const stored = await repository.saveMany(written);
+
+    expect(stored).toHaveLength(450);
+    expect(stored.map((t) => t.id)).toEqual(written.map((t) => t.id));
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
 describe('SupabaseTransactionRepository ids filter', () => {
   // Chaîne de requête enregistrant les filtres appliqués, puis résolue.
   const listChain = () => {
@@ -500,7 +562,7 @@ describe('SupabaseTransactionRepository ids filter', () => {
     expect(calls).toContainEqual(['in', 'id', ids]);
   });
 
-  it('reads a large id list in chunks of 200, all within the account', async () => {
+  it('reads a large id list in chunks of 100, all within the account', async () => {
     const { repository, calls } = listChain();
     const many = Array.from({ length: 450 }, (_, i) => `id-${i}`);
 
@@ -508,9 +570,9 @@ describe('SupabaseTransactionRepository ids filter', () => {
 
     const inCalls = calls.filter(([n, col]) => n === 'in' && col === 'id');
     expect(inCalls.map(([, , chunk]) => (chunk as string[]).length)).toEqual([
-      200, 200, 50,
+      100, 100, 100, 100, 50,
     ]);
-    expect(calls.filter(([n]) => n === 'eq')).toHaveLength(3);
+    expect(calls.filter(([n]) => n === 'eq')).toHaveLength(5);
   });
 
   it('adds no id filter without ids', async () => {

@@ -55,7 +55,7 @@ describe('SupabaseTagRepository.save', () => {
 });
 
 describe('SupabaseTagRepository.findByIds', () => {
-  it('reads the ids in chunks of 200 (URL length)', async () => {
+  it('reads the ids in chunks of 100 (URL length)', async () => {
     const inFn = jest.fn().mockReturnValue({
       returns: () =>
         Promise.resolve({
@@ -75,13 +75,13 @@ describe('SupabaseTagRepository.findByIds', () => {
     const repository = new SupabaseTagRepository({
       from: () => ({ select: () => ({ in: inFn }) }),
     } as unknown as SupabaseClient);
-    const ids = Array.from({ length: 201 }, (_, i) => `tag-${i}`);
+    const ids = Array.from({ length: 101 }, (_, i) => `tag-${i}`);
 
     const found = await repository.findByIds(ids);
 
     expect(
       inFn.mock.calls.map(([, chunk]) => (chunk as string[]).length),
-    ).toEqual([200, 1]);
+    ).toEqual([100, 1]);
     expect(found).toHaveLength(2);
   });
 });

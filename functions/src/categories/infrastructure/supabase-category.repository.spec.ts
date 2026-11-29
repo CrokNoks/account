@@ -65,7 +65,7 @@ describe('SupabaseCategoryRepository (period trigger)', () => {
 });
 
 describe('SupabaseCategoryRepository.findByIds', () => {
-  it('reads the ids in chunks of 200 (URL length)', async () => {
+  it('reads the ids in chunks of 100 (URL length)', async () => {
     const inFn = jest.fn().mockReturnValue({
       returns: () => Promise.resolve({ data: [row], error: null }),
     });
@@ -78,8 +78,8 @@ describe('SupabaseCategoryRepository.findByIds', () => {
 
     expect(
       inFn.mock.calls.map(([, chunk]) => (chunk as string[]).length),
-    ).toEqual([200, 200, 50]);
-    expect(found).toHaveLength(3);
+    ).toEqual([100, 100, 100, 100, 50]);
+    expect(found).toHaveLength(5);
   });
 
   it('reads nothing for an empty list', async () => {

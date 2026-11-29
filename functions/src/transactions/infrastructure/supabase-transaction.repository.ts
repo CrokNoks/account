@@ -390,24 +390,26 @@ export class SupabaseTransactionRepository implements TransactionRepository {
   private async readBack(written: Transaction[]): Promise<Transaction[]> {
     if (written.length === 0) return [];
 
-    const { data, error } = await this.supabase
-      .from('transactions')
-      .select('*, transaction_tags(tag_id)')
-      .in(
-        'id',
-        written.map((t) => t.id),
-      )
-      .returns<TransactionRow[]>();
+    // `.in('id', …)` passe dans l'URL : un gros lot est relu par paquets. Un paquet
+    // illisible n'empêche pas les autres : ses lignes restent celles écrites.
+    const byId = new Map<string, TransactionRow>();
+    for (const ids of chunk(written.map((t) => t.id))) {
+      const { data, error } = await this.supabase
+        .from('transactions')
+        .select('*, transaction_tags(tag_id)')
+        .in('id', ids)
+        .returns<TransactionRow[]>();
 
-    if (error) {
-      console.warn(
-        'Read-back after write failed, returning written rows',
-        error,
-      );
-      return written;
+      if (error) {
+        console.warn(
+          'Read-back after write failed, returning written rows',
+          error,
+        );
+        continue;
+      }
+      for (const row of data || []) byId.set(row.id, row);
     }
 
-    const byId = new Map((data || []).map((row) => [row.id, row]));
     return written.map((t) => {
       const row = byId.get(t.id);
       return row ? this.mapToDomain(row) : t;
