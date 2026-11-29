@@ -56,6 +56,6 @@ Pas de cycle de vie.
 - Une récurrente n'a ni date de début/fin ni état actif : le code ne permet pas de la suspendre.
 - Rien ne les injecte automatiquement chaque mois (aucune tâche planifiée) : seules la création d'une période avec `injectRecurring` et la bascule du déclencheur le font, quand une transaction de la catégorie déclencheuse est enregistrée (voir `docs/periods.md`). Une récurrente ajoutée ou modifiée n'est pas injectée dans la période en cours.
 - Le signe attendu du montant (dépense négative ?) n'est pas imposé.
-- Erreur « not found » = `NotFoundError`, traduite en 404 par le filtre global.
+- Erreur « not found » = `NotFoundError`, traduite en 404 par le filtre global. Une panne base ou réseau pendant cette lecture n'est jamais prise pour « introuvable » : seule « aucune ligne » (PGRST116, y compris masquée par RLS) donne `null` donc 404, toute autre erreur du dépôt remonte en 500 (`findById`, `http/findbyid-erreurs.http`).
 - Changer le jour d'une récurrente peut doubler une échéance (remarque 1 du garde-fou, reportée) : les transactions déjà injectées gardent l'échéance d'origine de l'ancien jour ; rien dans le code ne les met à jour (voir `docs/reporting.md`).
 - Les transactions injectées avant le cycle echeance-origine-recurrentes n'ont pas de `dueDate` et aucune reprise n'a été faite (option A, décision de Lucas) : on lit leur date.

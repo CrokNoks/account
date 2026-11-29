@@ -276,7 +276,9 @@ export class SupabaseTransactionRepository implements TransactionRepository {
       .returns<TransactionRow>()
       .single();
 
-    if (error) return null;
+    // PGRST116 : `.single()` n'a trouvé aucune ligne (absente ou masquée par RLS).
+    if (error?.code === 'PGRST116') return null;
+    if (error) throw toDomainError(error);
 
     return this.mapToDomain(data);
   }
