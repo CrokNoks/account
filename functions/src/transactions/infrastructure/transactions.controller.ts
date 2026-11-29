@@ -11,15 +11,13 @@ import {
   Query,
   Patch,
   Request,
+  Inject,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
-  ApiProperty,
-  OmitType,
-  PartialType,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../auth/authenticated-request.interface';
 import { AccountReferencesService } from '../../shared/application/account-references.service';
@@ -37,415 +35,36 @@ import { TransactionRepository } from '../domain/transaction.repository.interfac
 import { Transaction } from '../domain/transaction.entity';
 import { isLeavingPending, resolvePending } from '../domain/pending-rule';
 import { ApplyPeriodSwitchService } from '../../periods/application/apply-period-switch.service';
-import type { PeriodSwitchInfo } from '../../periods/application/apply-period-switch.service';
-import {
-  IsString,
-  IsOptional,
-  IsBoolean,
-  IsObject,
-  IsArray,
-  ValidateNested,
-  IsUUID,
-  ArrayMaxSize,
-  MaxLength,
-  Matches,
-  IsInt,
-  Min,
-  Max,
-} from 'class-validator';
-import { IsOptionalNotNull } from '../../shared/infrastructure/is-optional-not-null.decorator';
 import { rejectNullFields } from '../../shared/infrastructure/reject-null-fields';
-import { Type, Transform } from 'class-transformer';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
-import { Inject } from '@nestjs/common';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
-import { IgnoredLegacyField } from '../../accounts/infrastructure/ignored-legacy-field.decorator';
 import {
   toWindowPeriod,
   WindowPeriod,
 } from '../../reporting/domain/period-window';
 import { parseCents } from '../../shared/domain/cents';
-import { IsCents } from '../../shared/infrastructure/is-cents.decorator';
-import { IsCalendarDate } from '../../shared/infrastructure/is-calendar-date.decorator';
-
-// Une seule limite pour toute description de transaction (saisie, import, virement, prédiction).
-// Colonne `transactions.description` : text, sans plafond en base ; 1000 couvre les libellés
-// bancaires multi-lignes (jusqu'à ~350 caractères constatés) avec de la marge.
-export const MAX_TRANSACTION_DESCRIPTION = 1000;
-
-export class CreateTransactionDto {
-  @IsOptional()
-  @IsString()
-  @ApiProperty({ description: 'Account ID', required: false })
-  accountId?: string;
-
-  @IsOptional()
-  @IsUUID()
-  @ApiProperty({ description: 'Category ID', required: false, nullable: true })
-  categoryId: string | null;
-
-  // Retiré (la période se déduit des dates) mais encore envoyé par un front en cache : accepté puis ignoré.
-  @IgnoredLegacyField() periodId?: unknown;
-
-  @IsCalendarDate()
-  @ApiProperty({ description: 'Transaction date' })
-  date: string;
-
-  @IsString()
-  @ApiProperty({ description: 'Description' })
-  @MaxLength(MAX_TRANSACTION_DESCRIPTION)
-  @Matches(/\S/, { message: 'Description is required' })
-  description: string;
-
-  @IsCents()
-  @ApiProperty({ description: 'Amount in cents' })
-  amount: string;
-
-  @IsOptionalNotNull()
-  @IsBoolean()
-  @ApiProperty({ description: 'Reconciled status', required: false })
-  reconciled?: boolean;
-
-  @IsOptionalNotNull()
-  @IsBoolean()
-  @ApiProperty({ description: 'Pending status', required: false })
-  pending?: boolean;
-
-  @IsOptional()
-  @IsString()
-  @ApiProperty({ description: 'Notes', required: false })
-  notes?: string;
-
-  @IsOptionalNotNull()
-  @IsObject()
-  @ApiProperty({ description: 'Additional metadata', required: false })
-  metadata?: Record<string, any>;
-
-  @IsOptionalNotNull()
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({
-    description: 'Tag IDs associated with the transaction',
-    required: false,
-    type: [String],
-  })
-  tagIds?: string[];
-}
-
-// accountId vient de l'URL, jamais du body.
-export class CreateTransactionBodyDto extends OmitType(CreateTransactionDto, [
-  'accountId',
-] as const) {}
-
-export class UpdateTransactionDto extends PartialType(
+import {
+  UpdateTransactionDto,
   CreateTransactionBodyDto,
-) {}
-
-export class CreateTransferDto {
-  @IsUUID()
-  @ApiProperty({ description: 'Destination Account ID' })
-  destinationAccountId: string;
-
-  @IsCalendarDate()
-  @ApiProperty({ description: 'Transfer date' })
-  date: string;
-
-  @IsString()
-  @ApiProperty({ description: 'Description' })
-  @MaxLength(MAX_TRANSACTION_DESCRIPTION)
-  @Matches(/\S/, { message: 'Description is required' })
-  description: string;
-
-  @IsCents()
-  @ApiProperty({ description: 'Amount in cents (must be positive)' })
-  amount: string;
-}
-
-/** Comptage de l'écran d'import (mesure seulement : journalisé, sans effet sur l'écriture). */
-export class ImportStatsDto {
-  @IsInt()
-  @Min(0)
-  @Max(100000)
-  @ApiProperty({ description: 'Lines unchecked by default (already present)' })
-  excluded: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(100000)
-  @ApiProperty({ description: 'Unchecked lines checked again and sent' })
-  rechecked: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(100000)
-  @ApiProperty({ description: 'Lines flagged as close to an existing one' })
-  closeFlagged: number;
-}
-
-export class BulkCreateTransactionsDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CreateTransactionDto)
-  @ApiProperty({ type: [CreateTransactionDto] })
-  transactions: CreateTransactionDto[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ImportStatsDto)
-  @ApiProperty({ type: ImportStatsDto, required: false })
-  importStats?: ImportStatsDto;
-}
-
-export class BulkUpdateTransactionsDataDto {
-  @IsOptional()
-  @IsUUID()
-  @ApiProperty({ required: false, nullable: true })
-  categoryId?: string | null;
-
-  @IsOptionalNotNull()
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({ required: false, type: [String] })
-  tagIds?: string[];
-
-  @IsOptionalNotNull()
-  @IsBoolean()
-  @ApiProperty({ required: false })
-  reconciled?: boolean;
-
-  @IsOptionalNotNull()
-  @IsBoolean()
-  @ApiProperty({ required: false })
-  pending?: boolean;
-}
-
-export class BulkUpdateTransactionsDto {
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({ type: [String] })
-  ids: string[];
-
-  @IsObject()
-  @ValidateNested()
-  @Type(() => BulkUpdateTransactionsDataDto)
-  @ApiProperty({ type: BulkUpdateTransactionsDataDto })
-  data: BulkUpdateTransactionsDataDto;
-}
-
-export class BulkDeleteTransactionsDto {
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({ type: [String] })
-  ids: string[];
-}
-
-export class PeriodSwitchDto {
-  @ApiProperty({ description: 'Période clôturée' })
-  closed: { id: string; startDate: string; endDate: string };
-
-  @ApiProperty({ description: 'Période ouverte' })
-  opened: { id: string; startDate: string; endDate: string };
-
-  @ApiProperty({ description: 'Nombre de bascules (import : plusieurs)' })
-  count: number;
-
-  @ApiProperty({
-    description: 'La transaction a pris la date du jour en sortant du pending',
-  })
-  dateChanged: boolean;
-
-  @ApiProperty({
-    required: false,
-    description:
-      'Import : `pending` récurrentes supprimées car leur équivalent est importé',
-  })
-  removedPending?: number;
-
-  @ApiProperty({
-    required: false,
-    description:
-      'Import : récurrentes encore `pending` datées dans la période close',
-  })
-  remainingPending?: number;
-}
-
-export class TransactionResponseDto {
-  @ApiProperty()
-  id: string;
-
-  @ApiProperty()
-  accountId: string;
-
-  @ApiProperty({ nullable: true })
-  categoryId: string | null;
-
-  @ApiProperty()
-  date: string;
-
-  @ApiProperty()
-  description: string;
-
-  @ApiProperty()
-  amount: string;
-
-  @ApiProperty()
-  reconciled: boolean;
-
-  @ApiProperty()
-  pending: boolean;
-
-  @ApiProperty({ nullable: true })
-  notes: string | null;
-
-  @ApiProperty()
-  metadata: Record<string, any>;
-
-  @ApiProperty({ type: [String] })
-  tagIds: string[];
-
-  @ApiProperty()
-  createdAt: string;
-
-  @ApiProperty()
-  updatedAt: string;
-
-  @ApiProperty({
-    type: PeriodSwitchDto,
-    required: false,
-    description:
-      'Présent seulement si cette requête a clos la période active et en a ouvert une',
-  })
-  periodSwitch?: PeriodSwitchInfo;
-}
-
-export class BulkUpdateResponseDto {
-  @ApiProperty({ type: PeriodSwitchDto, required: false })
-  periodSwitch?: PeriodSwitchInfo;
-}
-
-export class PredictionResponseDto {
-  @ApiProperty({ nullable: true })
-  categoryId: string | null;
-}
-
-export const MAX_PREDICTIONS_PER_REQUEST = 1000;
-
-export class PredictCategoriesDto {
-  @ApiProperty({ type: [String], maxItems: MAX_PREDICTIONS_PER_REQUEST })
-  @IsArray()
-  @ArrayMaxSize(MAX_PREDICTIONS_PER_REQUEST)
-  @IsString({ each: true })
-  @MaxLength(MAX_TRANSACTION_DESCRIPTION, { each: true })
-  descriptions: string[];
-}
-
-export class PredictCategoriesResponseDto {
-  @ApiProperty({ type: [PredictionResponseDto] })
-  predictions: PredictionResponseDto[];
-}
-
-export class PaginatedTransactionsResponseDto {
-  @ApiProperty({ type: [TransactionResponseDto] })
-  data: TransactionResponseDto[];
-
-  @ApiProperty()
-  meta: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-}
-
-export class FindTransactionsQueryDto {
-  @IsOptional()
-  @IsUUID()
-  periodId?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  search?: string;
-
-  @IsOptional()
-  @IsUUID()
-  categoryId?: string;
-
-  @IsOptional()
-  @Transform(({ value }): string[] | undefined => {
-    if (!value) return undefined;
-    if (Array.isArray(value)) return value as string[];
-    if (typeof value === 'string') {
-      return value.includes(',') ? value.split(',') : [value];
-    }
-    return [String(value)];
-  })
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({ required: false, type: [String] })
-  tagIds?: string[];
-
-  @IsOptional()
-  @Transform(({ value }): string[] | undefined => {
-    if (!value) return undefined;
-    if (Array.isArray(value)) return value as string[];
-    if (typeof value === 'string') {
-      return value.includes(',') ? value.split(',') : [value];
-    }
-    return [String(value)];
-  })
-  @IsArray()
-  @IsUUID(undefined, { each: true })
-  @ApiProperty({ required: false, type: [String] })
-  ids?: string[];
-
-  @IsOptional()
-  @IsCents()
-  minAmount?: string;
-
-  @IsOptional()
-  @IsCents()
-  maxAmount?: string;
-
-  @IsOptional()
-  @Transform(({ value }): boolean | string | undefined => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value as string | undefined;
-  })
-  @IsBoolean()
-  reconciled?: boolean;
-
-  @IsOptional()
-  @Transform(({ value }): boolean | string | undefined => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return value as string | undefined;
-  })
-  @IsBoolean()
-  pending?: boolean;
-
-  @IsOptional()
-  @IsCalendarDate()
-  startDate?: string;
-
-  @IsOptional()
-  @IsCalendarDate()
-  endDate?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(5000)
-  limit?: number;
-}
+} from './dto/transaction.dto';
+import { CreateTransferDto } from './dto/transfer.dto';
+import {
+  BulkCreateTransactionsDto,
+  BulkUpdateTransactionsDto,
+  BulkDeleteTransactionsDto,
+  BulkUpdateResponseDto,
+} from './dto/bulk-transactions.dto';
+import {
+  TransactionResponseDto,
+  PaginatedTransactionsResponseDto,
+} from './dto/transaction-response.dto';
+import {
+  PredictCategoriesDto,
+  PredictCategoriesResponseDto,
+  PredictionResponseDto,
+} from './dto/predict-category.dto';
+import { FindTransactionsQueryDto } from './dto/find-transactions-query.dto';
+import { toTransactionResponse } from './transaction-response.mapper';
 
 @ApiTags('transactions')
 @ApiBearerAuth()
@@ -551,7 +170,7 @@ export class TransactionsController {
       },
     );
     return {
-      data: result.data.map((t) => this.mapToResponse(t)),
+      data: result.data.map((t) => toTransactionResponse(t)),
       meta: result.meta,
     };
   }
@@ -653,7 +272,7 @@ export class TransactionsController {
         existing,
         updated,
       });
-      return this.mapToResponse(stored);
+      return toTransactionResponse(stored);
     }
 
     // Sortir du pending une paie : date du jour et bascule de période éventuelle
@@ -666,7 +285,7 @@ export class TransactionsController {
       leavingPendingIds: new Set(leaving ? [updated.id] : []),
     });
     if (switched.written) {
-      return this.mapToResponse(
+      return toTransactionResponse(
         switched.transactions[0],
         switched.periodSwitch,
       );
@@ -674,7 +293,7 @@ export class TransactionsController {
     const stored = await this.transactionRepository.save(
       switched.transactions[0],
     );
-    return this.mapToResponse(stored);
+    return toTransactionResponse(stored);
   }
 
   @Delete(':id')
@@ -712,7 +331,7 @@ export class TransactionsController {
         importStats: dto.importStats,
       });
     // Le tableau reste celui d'avant ; la bascule éventuelle est portée par chaque élément.
-    return transactions.map((t) => this.mapToResponse(t, periodSwitch));
+    return transactions.map((t) => toTransactionResponse(t, periodSwitch));
   }
 
   @Post('transfer')
@@ -731,7 +350,7 @@ export class TransactionsController {
       date: parseDateOnly(dto.date),
       description: dto.description,
     });
-    return [this.mapToResponse(sourceTx), this.mapToResponse(destTx)];
+    return [toTransactionResponse(sourceTx), toTransactionResponse(destTx)];
   }
 
   @Post()
@@ -748,28 +367,6 @@ export class TransactionsController {
         date: parseDateOnly(dto.date),
         amount: parseCents(dto.amount),
       });
-    return this.mapToResponse(transaction, periodSwitch);
-  }
-
-  private mapToResponse(
-    t: Transaction,
-    periodSwitch: PeriodSwitchInfo | null = null,
-  ): TransactionResponseDto {
-    return {
-      id: t.id,
-      accountId: t.accountId,
-      categoryId: t.categoryId || null,
-      date: t.date.toISOString(),
-      description: t.description,
-      amount: t.amount.toString(),
-      reconciled: t.reconciled,
-      pending: t.pending,
-      notes: t.notes || null,
-      metadata: t.metadata || {},
-      tagIds: t.tagIds || [],
-      createdAt: t.createdAt.toISOString(),
-      updatedAt: t.updatedAt.toISOString(),
-      ...(periodSwitch ? { periodSwitch } : {}),
-    };
+    return toTransactionResponse(transaction, periodSwitch);
   }
 }
