@@ -11,6 +11,7 @@ import {
   Max,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
+import { CsvArray } from '../../../shared/infrastructure/csv-array.decorator';
 import { IsCents } from '../../../shared/infrastructure/is-cents.decorator';
 import { IsCalendarDate } from '../../../shared/infrastructure/is-calendar-date.decorator';
 
@@ -29,28 +30,14 @@ export class FindTransactionsQueryDto {
   categoryId?: string;
 
   @IsOptional()
-  @Transform(({ value }): string[] | undefined => {
-    if (!value) return undefined;
-    if (Array.isArray(value)) return value as string[];
-    if (typeof value === 'string') {
-      return value.includes(',') ? value.split(',') : [value];
-    }
-    return [String(value)];
-  })
+  @CsvArray()
   @IsArray()
   @IsUUID(undefined, { each: true })
   @ApiProperty({ required: false, type: [String] })
   tagIds?: string[];
 
   @IsOptional()
-  @Transform(({ value }): string[] | undefined => {
-    if (!value) return undefined;
-    if (Array.isArray(value)) return value as string[];
-    if (typeof value === 'string') {
-      return value.includes(',') ? value.split(',') : [value];
-    }
-    return [String(value)];
-  })
+  @CsvArray()
   @IsArray()
   @IsUUID(undefined, { each: true })
   @ApiProperty({ required: false, type: [String] })
