@@ -261,10 +261,13 @@ describe('Account ownership of :id routes (e2e)', () => {
     );
     mocks.budgets.findAllByPeriod.mockResolvedValue([]);
     // Catégorie référencée par le PUT budgets : celle du compte de l'URL.
-    mocks.categories.findById.mockResolvedValue({
-      id: 'c',
-      accountId: '00000000-0000-4000-8000-000000000101',
-    });
+    // (id renvoyé = id demandé : la lecture groupée associe les résultats par id.)
+    mocks.categories.findById.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        accountId: '00000000-0000-4000-8000-000000000101',
+      }),
+    );
   });
 
   const send = (r: Route) => {

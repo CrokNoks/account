@@ -1483,25 +1483,27 @@ describe('Transactions routes (e2e)', () => {
     it('PATCH /bulk taking two salaries out of pending: one switch, both dated today', async () => {
       const a = '00000000-0000-4000-8000-000000000511';
       const b = '00000000-0000-4000-8000-000000000512';
+      const pendingSalaries = [
+        tx(a, {
+          categoryId: SALARY,
+          amount: BigInt(200000),
+          pending: true,
+          date: new Date('2026-12-28'),
+        }),
+        tx(b, {
+          categoryId: SALARY,
+          amount: BigInt(200000),
+          pending: true,
+          date: new Date('2026-11-28'),
+        }),
+      ];
+      // Lecture par ids : avant l'écriture, les deux paies pending ; après, ce qui a été écrit.
       mocks.transactions.findAllByAccountUnpaginated.mockImplementation(
         (_account: string, options?: { ids?: string[] }) =>
           Promise.resolve(
             options?.ids
-              ? (switchWrites()[0]?.[3] ?? [])
-              : [
-                  tx(a, {
-                    categoryId: SALARY,
-                    amount: BigInt(200000),
-                    pending: true,
-                    date: new Date('2026-12-28'),
-                  }),
-                  tx(b, {
-                    categoryId: SALARY,
-                    amount: BigInt(200000),
-                    pending: true,
-                    date: new Date('2026-11-28'),
-                  }),
-                ],
+              ? (switchWrites()[0]?.[3] ?? pendingSalaries)
+              : pendingSalaries,
           ),
       );
 

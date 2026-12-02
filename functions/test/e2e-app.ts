@@ -36,7 +36,7 @@ export const auth = () => ({ Authorization: `Bearer ${token()}` });
 /** Mock dont chaque méthode appelée est un jest.fn créé à la demande. */
 export type Mocked = Record<string, jest.Mock>;
 
-function mock(): Mocked {
+function mock(groupedReads = false): Mocked {
   const fns: Mocked = {};
   return new Proxy(fns, {
     get(target, prop) {
@@ -44,6 +44,20 @@ function mock(): Mocked {
       if (typeof prop !== 'string' || prop === 'then' || prop.startsWith('on'))
         return undefined;
       target[prop] ??= jest.fn();
+      // Lecture groupée (AccountReferencesService) : sans configuration du test, même
+      // réponse que findById id par id (résultats non nuls). Réinstallé à chaque accès
+      // car jest.resetAllMocks() des tests efface l'implémentation par défaut.
+      if (
+        groupedReads &&
+        prop === 'findByIds' &&
+        !target[prop].getMockImplementation()
+      ) {
+        target[prop].mockImplementation(async (ids: string[]) =>
+          (await Promise.all(ids.map((id) => target.findById(id)))).filter(
+            Boolean,
+          ),
+        );
+      }
       return target[prop];
     },
   });
@@ -69,7 +83,10 @@ export async function createE2EApp(): Promise<{
   mocks: Mocks;
 }> {
   const mocks = Object.fromEntries(
-    Object.keys(REPOSITORIES).map((k) => [k, mock()]),
+    Object.keys(REPOSITORIES).map((k) => [
+      k,
+      mock(k === 'categories' || k === 'tags'),
+    ]),
   ) as Mocks;
 
   // Sans catégorie déclencheuse (réglage vide par défaut) la bascule de période ne fait rien.
