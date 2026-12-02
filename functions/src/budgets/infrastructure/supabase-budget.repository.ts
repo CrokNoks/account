@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
   BudgetRepository,
@@ -38,6 +38,8 @@ const DUPLICATE_BUDGET =
 
 @Injectable()
 export class SupabaseBudgetRepository implements BudgetRepository {
+  private readonly logger = new Logger(SupabaseBudgetRepository.name);
+
   constructor(
     @Inject('SUPABASE_CLIENT')
     private readonly supabase: SupabaseClient,
@@ -128,7 +130,7 @@ export class SupabaseBudgetRepository implements BudgetRepository {
       .returns<CategoryStatsRow[]>();
 
     if (error) {
-      console.warn(
+      this.logger.warn(
         'RPC get_category_historical_stats failed, falling back to empty stats',
         error,
       );

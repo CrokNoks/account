@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
@@ -29,6 +29,8 @@ export interface Anomaly {
 
 @Injectable()
 export class GetAnomaliesUseCase {
+  private readonly logger = new Logger(GetAnomaliesUseCase.name);
+
   constructor(
     private readonly transactionRepository: TransactionRepository,
     private readonly periodRepository: PeriodRepository,
@@ -68,7 +70,7 @@ export class GetAnomaliesUseCase {
         endDate: periodLoadEndDate(window),
       });
 
-    console.log(
+    this.logger.log(
       `[GetAnomalies] Analyzing ${allTransactions.length} transactions for account ${accountId}`,
     );
 
@@ -79,7 +81,7 @@ export class GetAnomaliesUseCase {
     // opération future).
     const history = allTransactions.filter((t) => t.date < targetStartDate);
 
-    console.log(
+    this.logger.log(
       `[GetAnomalies] Target transactions count: ${targetTransactions.length}`,
     );
 

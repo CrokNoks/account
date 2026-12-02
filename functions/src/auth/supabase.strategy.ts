@@ -48,11 +48,11 @@ export class SupabaseStrategy extends PassportStrategy(Strategy) {
     super(strategyOptions as any);
 
     if (useHS256) {
-      console.log(
+      this.logger.log(
         `[SupabaseStrategy] Using HS256 validation (Production mode)`,
       );
     } else {
-      console.log(
+      this.logger.log(
         `[SupabaseStrategy] Using JWKS validation (Local/Fallback mode). URL: ${jwksUrl}`,
       );
     }

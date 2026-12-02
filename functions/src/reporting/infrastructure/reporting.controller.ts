@@ -8,6 +8,7 @@ import {
   Body,
   Request,
   HttpCode,
+  Logger,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -315,6 +316,8 @@ class EvolutionDataPointDto implements EvolutionDataPoint {
 @UseGuards(SupabaseAuthGuard)
 @Controller(':accountId')
 export class ReportingController {
+  private readonly logger = new Logger(ReportingController.name);
+
   constructor(
     private readonly getPeriodStatsUseCase: GetPeriodStatsUseCase,
     private readonly getBudgetBreakdownUseCase: GetBudgetBreakdownUseCase,
@@ -435,9 +438,11 @@ export class ReportingController {
     @Param('accountId') accountId: string,
   ): Promise<EvolutionDataPointDto[]> {
     const data = await this.getEvolutionUseCase.execute(accountId);
-    console.log(`[ReportingController] Evolution data points: ${data.length}`);
+    this.logger.log(
+      `[ReportingController] Evolution data points: ${data.length}`,
+    );
     if (data.length > 0) {
-      console.log(
+      this.logger.log(
         `[ReportingController] Sample point categories keys: ${Object.keys(data[0].categories).join(', ')}`,
       );
     }

@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { toDateOnly } from '../../shared/domain/date-only';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Transaction } from '../domain/transaction.entity';
@@ -47,6 +47,8 @@ interface TransactionRow {
 
 @Injectable()
 export class SupabaseTransactionRepository implements TransactionRepository {
+  private readonly logger = new Logger(SupabaseTransactionRepository.name);
+
   constructor(
     @Inject('SUPABASE_CLIENT')
     private readonly supabase: SupabaseClient,
@@ -395,7 +397,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
         .returns<TransactionRow[]>();
 
       if (error) {
-        console.warn(
+        this.logger.warn(
           'Read-back after write failed, returning written rows',
           error,
         );

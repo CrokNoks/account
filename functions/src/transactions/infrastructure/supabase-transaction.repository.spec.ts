@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { ForbiddenError, NotFoundError } from '../../shared/domain/errors';
 import { Transaction } from '../domain/transaction.entity';
@@ -469,7 +470,7 @@ describe('SupabaseTransactionRepository returns the rows as stored', () => {
   it('falls back to the written entity when the read-back fails (the write is committed)', async () => {
     const t = tx();
     const { repository } = build({ data: null, error: { message: 'down' } });
-    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
     await expect(repository.save(t)).resolves.toBe(t);
   });
@@ -526,7 +527,9 @@ describe('SupabaseTransactionRepository read-back of a large write', () => {
   it('falls back to the written rows when a chunk cannot be read back', async () => {
     const { repository } = setup(2);
     const written = many(450);
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
 
     const stored = await repository.saveMany(written);
 
