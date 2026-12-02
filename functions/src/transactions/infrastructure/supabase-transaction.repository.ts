@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { toDateOnly } from '../../shared/domain/date-only';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Transaction } from '../domain/transaction.entity';
 import { toTransactionPayload } from './transaction-payload';
@@ -105,10 +106,10 @@ export class SupabaseTransactionRepository implements TransactionRepository {
   ): Q {
     let q = query;
     if (options?.startDate) {
-      q = q.gte('date', options.startDate.toISOString().split('T')[0]);
+      q = q.gte('date', toDateOnly(options.startDate));
     }
     if (options?.endDate) {
-      q = q.lte('date', options.endDate.toISOString().split('T')[0]);
+      q = q.lte('date', toDateOnly(options.endDate));
     }
     if (options?.periodWindow) {
       q = this.applyPeriodWindow(q, options.periodWindow);
@@ -153,7 +154,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
     query: Q,
     window: WindowPeriod,
   ): Q {
-    const day = (d: Date) => d.toISOString().split('T')[0];
+    const day = (d: Date) => toDateOnly(d);
     const q = query.gte('date', day(window.startDate));
     if (!window.isActive) {
       return window.endDate ? q.lte('date', day(window.endDate)) : q;
@@ -229,7 +230,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
   ): Promise<bigint> {
     const response = await this.supabase.rpc('sum_transactions_before_date', {
       p_account_id: accountId,
-      p_date: date.toISOString().split('T')[0],
+      p_date: toDateOnly(date),
     });
 
     if (response.error) throw new Error(response.error.message);
@@ -246,7 +247,7 @@ export class SupabaseTransactionRepository implements TransactionRepository {
       'sum_transactions_before_date_by_balance',
       {
         p_account_id: accountId,
-        p_date: date.toISOString().split('T')[0],
+        p_date: toDateOnly(date),
       },
     );
 

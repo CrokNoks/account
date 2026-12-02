@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { toDateOnly } from '../../shared/domain/date-only';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Period } from '../domain/period.entity';
 import {
@@ -102,10 +103,8 @@ export class SupabasePeriodRepository implements PeriodRepository {
     const { error } = await this.supabase.from('periods').upsert({
       id: period.id,
       account_id: period.accountId,
-      start_date: period.startDate.toISOString().split('T')[0],
-      end_date: period.endDate
-        ? period.endDate.toISOString().split('T')[0]
-        : null,
+      start_date: toDateOnly(period.startDate),
+      end_date: period.endDate ? toDateOnly(period.endDate) : null,
       is_active: period.isActive,
       created_at: period.createdAt.toISOString(),
       updated_at: period.updatedAt.toISOString(),
@@ -124,10 +123,8 @@ export class SupabasePeriodRepository implements PeriodRepository {
       p_period: {
         id: period.id,
         account_id: period.accountId,
-        start_date: period.startDate.toISOString().split('T')[0],
-        end_date: period.endDate
-          ? period.endDate.toISOString().split('T')[0]
-          : null,
+        start_date: toDateOnly(period.startDate),
+        end_date: period.endDate ? toDateOnly(period.endDate) : null,
         is_active: period.isActive,
         created_at: period.createdAt.toISOString(),
         updated_at: period.updatedAt.toISOString(),
@@ -149,7 +146,7 @@ export class SupabasePeriodRepository implements PeriodRepository {
     removePendingIds: string[] = [],
     update = false,
   ): Promise<PeriodSwitchWriteResult> {
-    const day = (d: Date) => d.toISOString().split('T')[0];
+    const day = (d: Date) => toDateOnly(d);
     // Fonction SQL apply_period_switches : une seule transaction base de données,
     // verrou de ligne sur l'active (déclenchements concurrents sérialisés).
     const { data, error } = (await this.supabase.rpc('apply_period_switches', {

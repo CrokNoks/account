@@ -1,3 +1,4 @@
+import { toDateOnly } from '../../shared/domain/date-only';
 import { Transaction } from '../domain/transaction.entity';
 
 /**
@@ -10,7 +11,7 @@ export function toTransactionPayload(transaction: Transaction) {
     id: transaction.id,
     account_id: transaction.accountId,
     category_id: transaction.categoryId,
-    date: transaction.date.toISOString().split('T')[0],
+    date: toDateOnly(transaction.date),
     description: transaction.description,
     amount: transaction.amount.toString(),
     reconciled: transaction.reconciled,
