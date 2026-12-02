@@ -1,6 +1,6 @@
 import { MatchSmartRulesUseCase } from './match-smart-rules.use-case';
 import { SmartRule } from '../domain/smart-rule.entity';
-import type { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
+import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
 
 describe('MatchSmartRulesUseCase', () => {
   let repository: jest.Mocked<SmartRuleRepository>;

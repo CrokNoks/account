@@ -12,6 +12,7 @@ import { PeriodRepository } from '../src/periods/domain/period.repository.interf
 import { RecurringTransactionRepository } from '../src/recurring/domain/recurring-transaction.repository.interface';
 import { TagRepository } from '../src/tags/domain/tag.repository.interface';
 import { TransactionRepository } from '../src/transactions/domain/transaction.repository.interface';
+import { SmartRuleRepository } from '../src/smart-rules/domain/smart-rule.repository.interface';
 import { globalPipes } from '../src/shared/infrastructure/route-id.pipe';
 import { globalFilters } from '../src/shared/infrastructure/validation-log.filter';
 
@@ -73,7 +74,7 @@ export const REPOSITORIES = {
   recurring: RecurringTransactionRepository,
   tags: TagRepository,
   transactions: TransactionRepository,
-  smartRules: 'SmartRuleRepository',
+  smartRules: SmartRuleRepository,
 } as const;
 
 export type Mocks = Record<keyof typeof REPOSITORIES, Mocked>;

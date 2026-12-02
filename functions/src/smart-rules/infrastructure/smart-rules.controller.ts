@@ -19,7 +19,7 @@ import {
 import { AccountReferencesService } from '../../shared/application/account-references.service';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
-import type { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
+import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
 import { SmartRule } from '../domain/smart-rule.entity';
 import {
   IsString,
@@ -31,7 +31,6 @@ import {
   Matches,
 } from 'class-validator';
 import { IsOptionalNotNull } from '../../shared/infrastructure/is-optional-not-null.decorator';
-import { Inject } from '@nestjs/common';
 
 class CreateSmartRuleDto {
   @IsString()
@@ -88,7 +87,6 @@ class UpdateSmartRuleDto {
 @Controller(':accountId/smart-rules')
 export class SmartRulesController {
   constructor(
-    @Inject('SmartRuleRepository')
     private readonly repository: SmartRuleRepository,
     private readonly references: AccountReferencesService,
   ) {}

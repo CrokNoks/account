@@ -1,14 +1,11 @@
-import { Injectable, Inject } from '@nestjs/common';
-import type { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
+import { Injectable } from '@nestjs/common';
+import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
 
 export type RuleMatch = { categoryId: string | null; tagIds: string[] };
 
 @Injectable()
 export class MatchSmartRulesUseCase {
-  constructor(
-    @Inject('SmartRuleRepository')
-    private readonly ruleRepository: SmartRuleRepository,
-  ) {}
+  constructor(private readonly ruleRepository: SmartRuleRepository) {}
 
   async execute(accountId: string, description: string): Promise<RuleMatch> {
     const [match] = await this.executeMany(accountId, [description]);
