@@ -25,15 +25,7 @@ import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/shared/api/mutation-error';
 import { useLocale, useTranslations } from 'next-intl';
 import { CreateRecurringDialog } from '@/features/recurring/ui/create-recurring-dialog';
-import { 
-  Pagination, 
-  PaginationContent, 
-  PaginationEllipsis, 
-  PaginationItem, 
-  PaginationLink, 
-  PaginationNext, 
-  PaginationPrevious 
-} from "@/components/ui/pagination";
+import { TransactionPagination } from './transaction-pagination';
 import { useTransactionFilters } from '../model/use-transaction-filters';
 import { usePointedFromUpcoming } from '../model/use-pointed-from-upcoming';
 import { useListPage } from '../model/use-list-page';
@@ -196,28 +188,6 @@ export function TransactionList({
     });
   };
 
-  const generatePageNumbers = () => {
-    if (!transactions) return [];
-    const totalPages = transactions.meta.totalPages;
-    const currentPage = transactions.meta.page;
-    const pages = [];
-    
-    if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (currentPage > 3) pages.push('ellipsis');
-      const start = Math.max(2, currentPage - 1);
-      const end = Math.min(totalPages - 1, currentPage + 1);
-      for (let i = start; i <= end; i++) {
-        if (!pages.includes(i)) pages.push(i);
-      }
-      if (currentPage < totalPages - 2) pages.push('ellipsis');
-      if (!pages.includes(totalPages)) pages.push(totalPages);
-    }
-    return pages;
-  };
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isCreateTransactionDrawerOpen) return;
@@ -316,46 +286,7 @@ export function TransactionList({
       </div>
 
       {!compact && transactions && transactions.meta.totalPages >= 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-4 border-t bg-muted/5 rounded-b-xl mt-4 gap-4">
-          <div className="flex items-center gap-6">
-            <div className="text-[10px] max-lg:text-xs font-bold text-muted-foreground uppercase tracking-widest whitespace-nowrap">
-              {transactions.meta.total} {t('title').toLowerCase()}
-            </div>
-            {/* Limit Selector could be extracted too but it's small */}
-          </div>
-
-          <Pagination aria-label={t('pagination')} className="mx-0 w-auto">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious 
-                  label={tc('back')}
-                  className={cn("h-8 text-[10px] max-lg:text-xs font-bold uppercase tracking-widest cursor-pointer", transactions.meta.page === 1 && "pointer-events-none opacity-50")}
-                  onClick={(e) => { e.preventDefault(); setPage(p => Math.max(1, p - 1)); }}
-                />
-              </PaginationItem>
-              {generatePageNumbers().map((p, i) => (
-                <PaginationItem key={i}>
-                  {p === 'ellipsis' ? <PaginationEllipsis label={t('more_pages')} /> : (
-                    <PaginationLink 
-                      className="h-8 w-8 text-xs font-bold cursor-pointer"
-                      isActive={p === transactions.meta.page}
-                      onClick={(e) => { e.preventDefault(); setPage(p as number); }}
-                    >
-                      {p}
-                    </PaginationLink>
-                  )}
-                </PaginationItem>
-              ))}
-              <PaginationItem>
-                <PaginationNext 
-                  label={tc('next')}
-                  className={cn("h-8 text-[10px] max-lg:text-xs font-bold uppercase tracking-widest cursor-pointer", (transactions.meta.page === transactions.meta.totalPages || transactions.meta.totalPages === 0) && "pointer-events-none opacity-50")}
-                  onClick={(e) => { e.preventDefault(); setPage(p => Math.min(transactions.meta.totalPages, p + 1)); }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+        <TransactionPagination meta={transactions.meta} setPage={setPage} goToPage={setPage} />
       )}
 
       <BulkActionsBar 
