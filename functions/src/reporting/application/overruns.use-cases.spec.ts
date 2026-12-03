@@ -8,6 +8,8 @@ import {
 } from '../../categories/domain/category.entity';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
 import { Transaction } from '../../transactions/domain/transaction.entity';
+import { toDateOnly } from '../../shared/domain/date-only';
+import { computeOverrunsForPeriod } from '../domain/category-overrun';
 import {
   DomainValidationError,
   NotFoundError,
@@ -71,7 +73,7 @@ describe('Overruns use cases', () => {
 
   let periods: { findById: jest.Mock; findAllByAccount: jest.Mock };
   let transactions: { findAllByAccountUnpaginated: jest.Mock };
-  let budgets: { findAllByPeriod: jest.Mock };
+  let budgets: { findAllByPeriod: jest.Mock; findAllByPeriods: jest.Mock };
   let categories: { findAllByAccount: jest.Mock };
   let allTx: Transaction[];
   let allBudgets: BudgetInstance[];
@@ -113,7 +115,8 @@ describe('Overruns use cases', () => {
             Promise.resolve(
               allTx.filter(
                 (t) =>
-                  t.date >= f.startDate && (!f.endDate || t.date <= f.endDate),
+                  toDateOnly(t.date) >= toDateOnly(f.startDate) &&
+                  (!f.endDate || toDateOnly(t.date) <= toDateOnly(f.endDate)),
               ),
             ),
         ),
@@ -123,6 +126,11 @@ describe('Overruns use cases', () => {
         .fn()
         .mockImplementation((pid: string) =>
           Promise.resolve(allBudgets.filter((b) => b.periodId === pid)),
+        ),
+      findAllByPeriods: jest
+        .fn()
+        .mockImplementation((pids: string[]) =>
+          Promise.resolve(allBudgets.filter((b) => pids.includes(b.periodId))),
         ),
     };
     const repos = [categories, transactions, budgets, periods] as never[];
@@ -317,6 +325,204 @@ describe('Overruns use cases', () => {
         endPeriodId: 'p3',
         periodCount: 3,
       });
+    });
+  });
+
+  describe("équivalence avec l'ancien calcul (une lecture par période)", () => {
+    const cats = [
+      category('salaire', CategoryType.INCOME),
+      category('courses', CategoryType.EXPENSE),
+      category('livret', CategoryType.SAVINGS),
+      category('loisirs', CategoryType.EXPENSE), // sans budget
+    ];
+    const open = Period.create({
+      id: 'po',
+      accountId: 'acc-1',
+      startDate: new Date('2026-02-20'),
+      endDate: null,
+      isActive: false,
+    });
+    const set = [
+      period('a', '2026-01-01', '2026-01-31'),
+      period('b', '2026-01-31', '2026-02-10'), // partage le 31/01 avec a
+      period('c', '2026-03-01', '2026-03-31'), // trou du 11 au 28/02
+      open, // fermée sans fin, avant d'autres périodes
+      period('e', '2026-04-01', '2026-04-30'),
+    ];
+
+    // Copie de l'ancien chargement (une lecture budgets + transactions par période).
+    async function oldLoad(p: Period) {
+      const [b, t] = await Promise.all([
+        budgets.findAllByPeriod(p.id) as Promise<BudgetInstance[]>,
+        transactions.findAllByAccountUnpaginated('acc-1', {
+          startDate: p.startDate,
+          endDate: p.endDate || undefined,
+        }) as Promise<Transaction[]>,
+      ]);
+      return computeOverrunsForPeriod(
+        cats,
+        new Map(b.map((x) => [x.categoryId, x.amountAllocated])),
+        t,
+      );
+    }
+    const closedSet = () => set.filter((p) => !p.isActive);
+
+    beforeEach(() => {
+      periods.findAllByAccount.mockResolvedValue(set);
+      periods.findById.mockImplementation((id: string) =>
+        Promise.resolve(set.find((p) => p.id === id) ?? null),
+      );
+      categories.findAllByAccount.mockResolvedValue(cats);
+      allBudgets.push(
+        budget('a', 'courses', -10000),
+        budget('a', 'livret', 5000),
+        budget('b', 'courses', 7000),
+        budget('c', 'courses', 3000),
+        budget('po', 'courses', 2000),
+        budget('e', 'livret', 1000),
+      );
+      allTx.push(
+        tx(-12000, 'courses', '2026-01-10'),
+        tx(-4000, 'courses', '2026-01-31'), // jour de borne partagé
+        tx(-9000, 'courses', '2026-02-05'),
+        tx(-6000, 'courses', '2026-02-15'), // dans le trou
+        tx(-3500, 'courses', '2026-03-10'),
+        tx(-800, 'courses', '2026-03-12', undefined, true), // pending
+        tx(-2500, 'livret', '2026-04-02'),
+        tx(-1500, 'loisirs', '2026-04-03'), // catégorie sans budget
+        tx(-700, null, '2026-04-04'), // sans catégorie
+        tx(-5000, 'courses', '2026-06-01'), // après tout : seulement la période sans fin
+        tx(2000, 'courses', '2026-03-20'), // remboursement
+      );
+    });
+
+    it("liste : même réponse que l'ancien calcul", async () => {
+      const names = new Map(cats.map((c) => [c.id, c.name]));
+      const expected: unknown[] = [];
+      for (const p of closedSet().sort(
+        (x, y) => y.startDate.getTime() - x.startDate.getTime(),
+      )) {
+        expected.push({
+          periodId: p.id,
+          startDate: p.startDate.toISOString(),
+          endDate: (p.endDate ?? p.startDate).toISOString(),
+          overruns: (await oldLoad(p))
+            .filter((e) => e.overrun > 0n)
+            .map((e) => ({
+              categoryId: e.categoryId,
+              name: names.get(e.categoryId) ?? '',
+              budget: e.budget.toString(),
+              real: e.real.toString(),
+              overrun: e.overrun.toString(),
+            })),
+        });
+      }
+      const res = await list.execute('acc-1');
+      expect(res.periods.some((p) => p.overruns.length > 0)).toBe(true);
+      expect(res).toEqual({ periods: expected });
+    });
+
+    it.each(['courses', 'livret'])(
+      "graphique %s : mêmes points que l'ancien calcul",
+      async (cat) => {
+        const expected: unknown[] = [];
+        for (const p of closedSet().sort(
+          (x, y) => x.startDate.getTime() - y.startDate.getTime(),
+        )) {
+          const e = (await oldLoad(p)).find((x) => x.categoryId === cat);
+          expected.push({
+            periodId: p.id,
+            startDate: p.startDate.toISOString(),
+            endDate: (p.endDate ?? p.startDate).toISOString(),
+            budget: (e?.budget ?? 0n).toString(),
+            real: (e?.real ?? 0n).toString(),
+            overrun: (e?.overrun ?? 0n).toString(),
+          });
+        }
+        const res = await chart.execute('acc-1', cat, 'a', 'e');
+        expect(res).toEqual({ categoryId: cat, points: expected });
+      },
+    );
+
+    it('la période sans fin garde toutes les transactions depuis son début', async () => {
+      const res = await chart.execute('acc-1', 'courses', 'a', 'e');
+      const po = res.points.find((p) => p.periodId === 'po');
+      // 10/03 -3500, 20/03 +2000, 01/06 -5000 (le pending est exclu)
+      expect(po?.real).toBe('-6500');
+    });
+
+    it('2 lectures quel que soit le nombre de périodes', async () => {
+      for (const n of [1, 12, 40]) {
+        const many = Array.from({ length: n }, (_, i) =>
+          period(
+            `m${i}`,
+            `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`,
+            `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-28`,
+          ),
+        );
+        periods.findAllByAccount.mockResolvedValue(many);
+        transactions.findAllByAccountUnpaginated.mockClear();
+        budgets.findAllByPeriods.mockClear();
+        budgets.findAllByPeriod.mockClear();
+        await list.execute('acc-1');
+        expect(transactions.findAllByAccountUnpaginated).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(budgets.findAllByPeriods).toHaveBeenCalledTimes(1);
+        expect(budgets.findAllByPeriod).not.toHaveBeenCalled();
+      }
+    });
+
+    it('graphique : 2 lectures quel que soit le nombre de périodes', async () => {
+      transactions.findAllByAccountUnpaginated.mockClear();
+      budgets.findAllByPeriods.mockClear();
+      await chart.execute('acc-1', 'courses', 'a', 'e');
+      expect(transactions.findAllByAccountUnpaginated).toHaveBeenCalledTimes(1);
+      expect(budgets.findAllByPeriods).toHaveBeenCalledTimes(1);
+    });
+
+    it("la plage lue va du plus petit début au plus grand fin, sans borne haute si une période n'a pas de fin", async () => {
+      await list.execute('acc-1');
+      expect(
+        (
+          transactions.findAllByAccountUnpaginated.mock.calls[0] as unknown[]
+        )[1],
+      ).toEqual({ startDate: new Date('2026-01-01'), endDate: undefined });
+
+      transactions.findAllByAccountUnpaginated.mockClear();
+      periods.findAllByAccount.mockResolvedValue(
+        set.filter((p) => p.id !== 'po'),
+      );
+      await list.execute('acc-1');
+      expect(
+        (
+          transactions.findAllByAccountUnpaginated.mock.calls[0] as unknown[]
+        )[1],
+      ).toEqual({
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2026-04-30'),
+      });
+    });
+
+    it('0 période fermée : aucune lecture', async () => {
+      periods.findAllByAccount.mockResolvedValue([active]);
+      await list.execute('acc-1');
+      expect(transactions.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+      expect(budgets.findAllByPeriods).not.toHaveBeenCalled();
+    });
+
+    it('erreurs de contrôle : aucune lecture de budgets ni de transactions', async () => {
+      await expect(
+        chart.execute('acc-1', 'inconnue', 'a', 'e'),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        chart.execute('acc-1', 'salaire', 'a', 'e'),
+      ).rejects.toBeInstanceOf(DomainValidationError);
+      await expect(
+        chart.execute('acc-1', 'courses', 'e', 'a'),
+      ).rejects.toBeInstanceOf(DomainValidationError);
+      expect(transactions.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+      expect(budgets.findAllByPeriods).not.toHaveBeenCalled();
     });
   });
 });

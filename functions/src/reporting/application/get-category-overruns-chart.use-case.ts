@@ -9,7 +9,7 @@ import {
   DomainValidationError,
   NotFoundError,
 } from '../../shared/domain/errors';
-import { closedPeriods, loadPeriodOverruns } from './period-overruns';
+import { closedPeriods, loadOverrunsByPeriod } from './period-overruns';
 
 export interface CategoryOverrunChartPoint {
   periodId: string;
@@ -81,14 +81,15 @@ export class GetCategoryOverrunsChartUseCase {
       .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
 
     const points: CategoryOverrunChartPoint[] = [];
+    const byPeriod = await loadOverrunsByPeriod(
+      this.transactionRepository,
+      this.budgetRepository,
+      accountId,
+      periods,
+      categories,
+    );
     for (const period of periods) {
-      const entries = await loadPeriodOverruns(
-        this.transactionRepository,
-        this.budgetRepository,
-        accountId,
-        period,
-        categories,
-      );
+      const entries = byPeriod.get(period.id) ?? [];
       const entry = entries.find((e) => e.categoryId === categoryId);
       points.push({
         periodId: period.id,

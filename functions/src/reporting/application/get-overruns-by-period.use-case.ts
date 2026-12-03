@@ -3,7 +3,7 @@ import { CategoryRepository } from '../../categories/domain/category.repository.
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
-import { closedPeriods, loadPeriodOverruns } from './period-overruns';
+import { closedPeriods, loadOverrunsByPeriod } from './period-overruns';
 
 export interface CategoryOverrunItem {
   categoryId: string;
@@ -47,14 +47,15 @@ export class GetOverrunsByPeriodUseCase {
 
     const result: PeriodOverruns[] = [];
     let overrunCount = 0;
+    const byPeriod = await loadOverrunsByPeriod(
+      this.transactionRepository,
+      this.budgetRepository,
+      accountId,
+      periods,
+      categories,
+    );
     for (const period of periods) {
-      const entries = await loadPeriodOverruns(
-        this.transactionRepository,
-        this.budgetRepository,
-        accountId,
-        period,
-        categories,
-      );
+      const entries = byPeriod.get(period.id) ?? [];
       const overruns = entries
         .filter((e) => e.overrun > 0n)
         .map((e) => ({
