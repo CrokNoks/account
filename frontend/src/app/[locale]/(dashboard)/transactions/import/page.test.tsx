@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { toast } from 'sonner';
 import fr from '../../../../../../messages/fr.json';
 import en from '../../../../../../messages/en.json';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/shared/api/api-client';
 import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import ImportPage from './page';
@@ -88,6 +88,20 @@ async function importCsv(csv: string, separate = false): Promise<ImportedLine[]>
   expect(accountId).toBe('acc-1');
   return transactions;
 }
+
+// Le tout premier rendu du fichier paie le chargement à froid (modules, FileReader, Papaparse) :
+// sous la charge de la suite complète il dépassait le 1 s par défaut de findBy*. On le fait ici,
+// une fois, avec une marge large ; les tests, eux, gardent le délai par défaut.
+beforeAll(async () => {
+  useAccountStore.setState({ activeAccountId: 'acc-1' });
+  mockPredictions();
+  const { container, unmount } = renderPage();
+  fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(['Date;Libellé;Montant\n01/03/2026;A;-1'], 'chauffe.csv')] },
+  });
+  await screen.findByRole('button', { name: /Analyser les données/ }, { timeout: 20000 });
+  unmount();
+}, 30000);
 
 describe('CSV import page', () => {
   beforeEach(() => {
