@@ -35,6 +35,7 @@ import {
   PaginationPrevious 
 } from "@/components/ui/pagination";
 import { usePointedFromUpcoming } from '../model/use-pointed-from-upcoming';
+import { useListPage } from '../model/use-list-page';
 import { useListSelection } from '../model/use-list-selection';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
 import { TransactionForm, TransactionFormValues } from './transaction-form';
@@ -47,6 +48,8 @@ import { useAnomalies } from '@/features/reporting/api/use-anomalies';
 import { anomalyMarks } from '../model/anomaly-marks';
 import { operationState, stateFilterToQuery, type StateFilter } from '../model/operation-state';
 import { useReportingStats } from '@/features/reporting/api/use-reporting-stats';
+
+const PAGE_SIZE = 25;
 
 export function TransactionList({ 
   periodId, 
@@ -81,8 +84,7 @@ export function TransactionList({
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [transactionToMakeRecurring, setTransactionToMakeRecurring] = useState<Transaction | null>(null);
   
-  const [page, setPage] = useState(1);
-  const [limit] = useState(25);
+  const limit = PAGE_SIZE;
   const [selectedPeriodId, setSelectedPeriodId] = useState<string | 'all'>('all');
   // Filtre d'état : appliqué tout de suite (hors panneau), il se combine avec les autres filtres.
   const [stateFilter, setStateFilter] = useState<StateFilter>(initialFilters?.state ?? 'all');
@@ -90,12 +92,7 @@ export function TransactionList({
   
   const effectivePeriodId = periodId || (compact ? activePeriodId : (period ?? selectedPeriodId));
   
-  // Changer de période ramène à la première page (réinitialisation pendant le rendu).
-  const [pageOfPeriod, setPageOfPeriod] = useState(effectivePeriodId);
-  if (pageOfPeriod !== effectivePeriodId) {
-    setPageOfPeriod(effectivePeriodId);
-    setPage(1);
-  }
+  const { page, setPage, resetPage } = useListPage(effectivePeriodId);
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -133,7 +130,7 @@ export function TransactionList({
   }), [page, limit, effectivePeriodId, appliedFilters, stateFilter]);
 
   const handleApplyFilters = () => {
-    setPage(1);
+    resetPage();
     setAppliedFilters({
       // Les identifiants d'un lien ne s'éditent pas ici : ils tiennent jusqu'à la réinitialisation.
       ids: appliedFilters.ids,
@@ -166,7 +163,7 @@ export function TransactionList({
     setStartDate('');
     setEndDate('');
     setStateFilter('all');
-    setPage(1);
+    resetPage();
     setAppliedFilters(defaultFilters);
   };
 
@@ -187,7 +184,7 @@ export function TransactionList({
   // N du filtre « À pointer » : le reste à pointer de la période choisie (stats existantes, comme les soldes de tête).
   const { data: periodStats } = useReportingStats(activeAccountId, compact ? null : activePeriodId);
   const handleStateChange = (value: StateFilter) => {
-    setPage(1);
+    resetPage();
     setStateFilter(value);
   };
 
