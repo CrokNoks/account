@@ -8,18 +8,12 @@ import { useDeleteTransaction } from '../api/use-delete-transaction';
 import { usePeriods } from '@/features/budgets/api/use-periods';
 import { useCategories } from '@/features/categories/api/use-categories';
 import { useTags } from '@/features/tags/api/use-tags';
-import { toCents, centsToInputString, isUnreadableAmount } from '@/shared/lib/format';
+import { centsToInputString } from '@/shared/lib/format';
 import { Plus, Receipt } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useBulkUpdateTransactions, useBulkDeleteTransactions } from '../api/use-bulk-transactions';
-import { 
-  Sheet, 
-  SheetContent, 
-  SheetHeader, 
-  SheetTitle 
-} from "@/components/ui/sheet";
 import { useUiStore } from '@/shared/model/use-ui-store';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/shared/api/mutation-error';
@@ -31,7 +25,7 @@ import { usePointedFromUpcoming } from '../model/use-pointed-from-upcoming';
 import { useListPage } from '../model/use-list-page';
 import { useListSelection } from '../model/use-list-selection';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
-import { TransactionForm, TransactionFormValues } from './transaction-form';
+import { EditTransactionDialog } from './edit-transaction-dialog';
 import { TransactionTable } from './transaction-table';
 import { TransactionMobileList } from './transaction-mobile-list';
 import { TransactionFilters } from './transaction-filters';
@@ -317,67 +311,5 @@ export function TransactionList({
         />
       )}
     </div>
-  );
-}
-
-function EditTransactionDialog({ transaction, open, onOpenChange }: { transaction: Transaction, open: boolean, onOpenChange: (o: boolean) => void }) {
-  const t = useTranslations('Transactions');
-  const tc = useTranslations('Common');
-  const locale = useLocale();
-  const { activeAccountId } = useAccountStore();
-  const { mutate: updateTransaction, isPending } = useUpdateTransaction();
-  const notifyPeriodSwitch = usePeriodSwitchNotice();
-
-  const handleSubmit = (values: TransactionFormValues) => {
-    if (!activeAccountId) return;
-    if (isUnreadableAmount(values.amount)) {
-      toast.error(tc('invalid_amount'));
-      return;
-    }
-    updateTransaction({
-      accountId: activeAccountId,
-      id: transaction.id,
-      data: {
-        date: values.date,
-        description: values.description,
-        categoryId: values.categoryId || null,
-        tagIds: values.tagIds,
-        amount: toCents(values.amount),
-        pending: values.pending,
-      }
-    }, {
-      onSuccess: (result) => {
-        notifyPeriodSwitch(result);
-        toast.success(tc('success'));
-        onOpenChange(false);
-      }
-    });
-  };
-
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex flex-col gap-0 p-0">
-        <SheetHeader className="p-6 border-b">
-          <SheetTitle>{t('edit_title')}</SheetTitle>
-        </SheetHeader>
-        <div className="flex-1 overflow-y-auto p-6">
-          <TransactionForm 
-            accountId={activeAccountId}
-            initialValues={{
-              date: transaction.date.split('T')[0],
-              description: transaction.description,
-              categoryId: transaction.categoryId || '',
-              tagIds: transaction.tagIds || [],
-              amount: centsToInputString(BigInt(transaction.amount), locale),
-              pending: transaction.pending,
-            }}
-            reconciled={transaction.reconciled}
-            onSubmit={handleSubmit}
-            isPending={isPending}
-            submitLabel={tc('save')}
-          />
-        </div>
-      </SheetContent>
-    </Sheet>
   );
 }
