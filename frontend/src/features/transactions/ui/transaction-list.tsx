@@ -34,6 +34,7 @@ import {
   PaginationNext, 
   PaginationPrevious 
 } from "@/components/ui/pagination";
+import { useListSelection } from '../model/use-list-selection';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
 import { TransactionForm, TransactionFormValues } from './transaction-form';
 import { TransactionTable } from './transaction-table';
@@ -78,7 +79,6 @@ export function TransactionList({
   
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [transactionToMakeRecurring, setTransactionToMakeRecurring] = useState<Transaction | null>(null);
-  const [selection, setSelection] = useState<{ scope: string; ids: string[] }>({ scope: '', ids: [] });
   
   const [page, setPage] = useState(1);
   const [limit] = useState(25);
@@ -196,43 +196,12 @@ export function TransactionList({
   const { data: anomalies } = useAnomalies(activeAccountId, activePeriodId);
   const marks = useMemo(() => anomalyMarks(anomalies), [anomalies]);
 
-  // La sélection appartient à un « scope » (compte, page, période, filtres, recherche) :
-  // dès que le scope change elle est vidée (réinitialisation pendant le rendu, comme
-  // le recommande React), donc jamais de sélection invisible, même en revenant en arrière.
+  // Seuls les ids de la liste affichée (compte courant, page et filtres courants) sont envoyés aux actions en lot.
+  const displayedIds = useMemo(() => transactions?.data.map(t => t.id) ?? [], [transactions]);
   const selectionScope = useMemo(() => JSON.stringify([activeAccountId, filterOptions]), [activeAccountId, filterOptions]);
-  if (selection.scope !== selectionScope) {
-    setSelection({ scope: selectionScope, ids: [] });
-  }
-  const selectedIds = useMemo(
-    () => (selection.scope === selectionScope ? selection.ids : []),
-    [selection, selectionScope],
-  );
-  const setSelectedIds = (update: string[] | ((prev: string[]) => string[])) =>
-    setSelection(prev => ({
-      scope: selectionScope,
-      ids: typeof update === 'function' ? update(prev.scope === selectionScope ? prev.ids : []) : update,
-    }));
-
-  // Seuls les ids de la liste affichée (compte courant, page et filtres courants)
-  // sont envoyés aux actions en lot : l'API répond 404 pour tout id inconnu du compte.
-  const displayedIds = useMemo(() => new Set(transactions?.data.map(t => t.id) ?? []), [transactions]);
-  const bulkIds = useMemo(() => selectedIds.filter(id => displayedIds.has(id)), [selectedIds, displayedIds]);
+  const { selectedIds, bulkIds, toggle: toggleSelect, toggleAll: toggleSelectAll, clear: clearSelection } = useListSelection(selectionScope, displayedIds);
 
   const bulkErrorMessage = (err: unknown) => getApiErrorMessage(err, tc('error'), tApi);
-
-  const toggleSelectAll = () => {
-    if (transactions?.data && selectedIds.length === transactions.data.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(transactions?.data.map(t => t.id) || []);
-    }
-  };
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
-    );
-  };
 
   // Pointer / dépointer : un geste, sans dialogue. Rien n'est modifié à l'écran avant la réponse du serveur
   // (en cas d'échec, la ligne garde son état et le toast d'erreur global s'affiche).
@@ -289,7 +258,7 @@ export function TransactionList({
     bulkDelete({ accountId: activeAccountId, ids: bulkIds }, {
       onSuccess: () => {
         toast.success(t('bulk.deleted', { count: bulkIds.length }));
-        setSelectedIds([]);
+        clearSelection();
       },
       onError: (err) => toast.error(bulkErrorMessage(err)),
     });
@@ -311,7 +280,7 @@ export function TransactionList({
         notifyPeriodSwitch(result);
         if (upcomingIds.length > 0) setPointedFromUpcoming(prev => new Set([...prev, ...upcomingIds]));
         toast.success(t('bulk.reconciled', { count: bulkIds.length }));
-        setSelectedIds([]);
+        clearSelection();
       },
       onError: (err) => toast.error(bulkErrorMessage(err)),
     });
@@ -481,7 +450,7 @@ export function TransactionList({
 
       <BulkActionsBar 
         selectedCount={bulkIds.length}
-        onClearSelection={() => setSelectedIds([])}
+        onClearSelection={() => clearSelection()}
         onBulkDelete={handleBulkDelete}
         onBulkReconcile={handleBulkReconcile}
       />
