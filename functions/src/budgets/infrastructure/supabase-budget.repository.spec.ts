@@ -225,6 +225,94 @@ describe('SupabaseBudgetRepository budget templates', () => {
   });
 });
 
+describe('SupabaseBudgetRepository.findAllByPeriods', () => {
+  const row = (n: number) => ({
+    id: `b-${n}`,
+    period_id: 'per-1',
+    category_id: 'cat-1',
+    amount_allocated: '-100',
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+  });
+  const rows = (count: number, start = 0) =>
+    Array.from({ length: count }, (_, i) => row(start + i));
+
+  const repoPaging = (pages: Array<{ data: unknown; error: unknown }>) => {
+    const range = jest
+      .fn<Promise<unknown>, [number, number]>()
+      .mockImplementation(() =>
+        Promise.resolve(pages.shift() ?? { data: [], error: null }),
+      );
+    interface Chain {
+      select: jest.Mock<Chain, []>;
+      in: jest.Mock<Chain, [string, string[]]>;
+      order: jest.Mock<Chain, [string, { ascending: boolean }]>;
+      range: (from: number, to: number) => { returns: () => Promise<unknown> };
+    }
+    const chain: Chain = {
+      select: jest.fn<Chain, []>(() => chain),
+      in: jest.fn<Chain, [string, string[]]>(() => chain),
+      order: jest.fn<Chain, [string, { ascending: boolean }]>(() => chain),
+      range: (from: number, to: number) => ({
+        returns: () => range(from, to),
+      }),
+    };
+    const from = jest.fn(() => chain);
+    const repository = new SupabaseBudgetRepository({
+      from,
+    } as unknown as SupabaseClient);
+    return { repository, from, chain, range };
+  };
+
+  it('does not call the database for an empty list', async () => {
+    const { repository, from } = repoPaging([]);
+
+    await expect(repository.findAllByPeriods([])).resolves.toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('splits 250 ids into 3 packets', async () => {
+    const { repository, chain } = repoPaging([
+      { data: [], error: null },
+      { data: [], error: null },
+      { data: [], error: null },
+    ]);
+    const ids = Array.from({ length: 250 }, (_, i) => `per-${i}`);
+
+    await repository.findAllByPeriods(ids);
+
+    expect(chain.in.mock.calls.map((c) => c[1].length)).toEqual([100, 100, 50]);
+    expect(chain.in.mock.calls.every((c) => c[0] === 'period_id')).toBe(true);
+    expect(chain.order).toHaveBeenCalledWith('id', { ascending: true });
+  });
+
+  it('reads the next page after a full page of 1000', async () => {
+    const { repository, range } = repoPaging([
+      { data: rows(1000), error: null },
+      { data: rows(5, 1000), error: null },
+    ]);
+
+    const result = await repository.findAllByPeriods(['per-1']);
+
+    expect(result).toHaveLength(1005);
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(result[0].amountAllocated).toBe(BigInt(-100));
+  });
+
+  it('throws when the database fails', async () => {
+    const { repository } = repoPaging([
+      { data: null, error: { code: '08006', message: 'connection failure' } },
+    ]);
+
+    await expect(repository.findAllByPeriods(['per-1'])).rejects.toThrow(
+      'connection failure',
+    );
+  });
+});
+
 describe('SupabaseBudgetRepository findById', () => {
   const repoReading = (result: { data: unknown; error: unknown }) => {
     const chain = {

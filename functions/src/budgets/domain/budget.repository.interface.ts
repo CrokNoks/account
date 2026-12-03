@@ -20,6 +20,11 @@ export interface ExpectedBudget {
 
 export abstract class BudgetRepository {
   abstract findAllByPeriod(periodId: string): Promise<BudgetInstance[]>;
+  /**
+   * Budgets de plusieurs périodes en un minimum de requêtes (paquets d'ids, pages de
+   * 1000 lignes). `[]` ne fait aucun appel. L'ordre du résultat n'est pas garanti.
+   */
+  abstract findAllByPeriods(periodIds: string[]): Promise<BudgetInstance[]>;
   abstract findById(id: string): Promise<BudgetInstance | null>;
   abstract save(instance: BudgetInstance): Promise<void>;
   abstract delete(id: string): Promise<void>;

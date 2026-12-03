@@ -9,6 +9,7 @@ import {
 import { BudgetInstance } from '../domain/budget-instance.entity';
 import { toBudgetPayload } from './budget-payload';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
+import { chunk } from '../../shared/infrastructure/chunk';
 
 interface BudgetInstanceRow {
   id: string;
@@ -55,6 +56,29 @@ export class SupabaseBudgetRepository implements BudgetRepository {
     if (error) throw new Error(error.message);
 
     return (data || []).map((row) => this.mapToDomain(row));
+  }
+
+  async findAllByPeriods(periodIds: string[]): Promise<BudgetInstance[]> {
+    // Le serveur plafonne chaque réponse à 1000 lignes : pages triées par id (sans chevauchement).
+    const PAGE_SIZE = 1000;
+    const rows: BudgetInstanceRow[] = [];
+    for (const ids of chunk(periodIds)) {
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await this.supabase
+          .from('budget_instances')
+          .select('*')
+          .in('period_id', ids)
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1)
+          .returns<BudgetInstanceRow[]>();
+
+        if (error) throw new Error(error.message);
+        rows.push(...(data || []));
+        if (!data || data.length < PAGE_SIZE) break;
+      }
+    }
+
+    return rows.map((row) => this.mapToDomain(row));
   }
 
   async findById(id: string): Promise<BudgetInstance | null> {
