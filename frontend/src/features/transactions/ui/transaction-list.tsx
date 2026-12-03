@@ -34,6 +34,7 @@ import {
   PaginationNext, 
   PaginationPrevious 
 } from "@/components/ui/pagination";
+import { usePointedFromUpcoming } from '../model/use-pointed-from-upcoming';
 import { useListSelection } from '../model/use-list-selection';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
 import { TransactionForm, TransactionFormValues } from './transaction-form';
@@ -85,8 +86,7 @@ export function TransactionList({
   const [selectedPeriodId, setSelectedPeriodId] = useState<string | 'all'>('all');
   // Filtre d'état : appliqué tout de suite (hors panneau), il se combine avec les autres filtres.
   const [stateFilter, setStateFilter] = useState<StateFilter>(initialFilters?.state ?? 'all');
-  // Lignes pointées depuis « Facture à venir » pendant la session de l'écran : seules elles proposent « Remettre en facture à venir ».
-  const [pointedFromUpcoming, setPointedFromUpcoming] = useState<Set<string>>(() => new Set());
+  const pointed = usePointedFromUpcoming();
   
   const effectivePeriodId = periodId || (compact ? activePeriodId : (period ?? selectedPeriodId));
   
@@ -211,12 +211,8 @@ export function TransactionList({
     const id = transaction.id;
     if (state === 'pointee') {
       update(id, { reconciled: false }, () => {
-        if (pointedFromUpcoming.has(id)) {
-          setPointedFromUpcoming(prev => {
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
+        if (pointed.wasPointed(id)) {
+          pointed.forget(id);
           // Dépointer ne restaure pas `pending` : on le dit, avec le moyen de la remettre en facture à venir.
           toast.info(t('unpointed_to_point'), {
             action: {
@@ -230,7 +226,7 @@ export function TransactionList({
       });
     } else {
       update(id, { reconciled: true }, () => {
-        if (state === 'a_venir') setPointedFromUpcoming(prev => new Set(prev).add(id));
+        if (state === 'a_venir') pointed.remember([id]);
         toast.success(t('toggled'));
       });
     }
@@ -244,7 +240,7 @@ export function TransactionList({
         },
       });
     }
-  }, [activeAccountId, updateTransaction, pointedFromUpcoming, t, notifyPeriodSwitch]);
+  }, [activeAccountId, updateTransaction, pointed, t, notifyPeriodSwitch]);
 
   const handleDelete = useCallback((id: string) => {
     if (!activeAccountId || !confirm(t('delete_confirm'))) return;
@@ -278,7 +274,7 @@ export function TransactionList({
     }, {
       onSuccess: (result) => {
         notifyPeriodSwitch(result);
-        if (upcomingIds.length > 0) setPointedFromUpcoming(prev => new Set([...prev, ...upcomingIds]));
+        pointed.remember(upcomingIds);
         toast.success(t('bulk.reconciled', { count: bulkIds.length }));
         clearSelection();
       },
