@@ -8,7 +8,7 @@ import { useDeleteTransaction } from '../api/use-delete-transaction';
 import { usePeriods } from '@/features/budgets/api/use-periods';
 import { useCategories } from '@/features/categories/api/use-categories';
 import { useTags } from '@/features/tags/api/use-tags';
-import { toCents, centsToInputString, isUnreadableAmount, toOptionalCents } from '@/shared/lib/format';
+import { toCents, centsToInputString, isUnreadableAmount } from '@/shared/lib/format';
 import { Plus, Receipt } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from "@/lib/utils";
@@ -34,6 +34,7 @@ import {
   PaginationNext, 
   PaginationPrevious 
 } from "@/components/ui/pagination";
+import { useTransactionFilters } from '../model/use-transaction-filters';
 import { usePointedFromUpcoming } from '../model/use-pointed-from-upcoming';
 import { useListPage } from '../model/use-list-page';
 import { useListSelection } from '../model/use-list-selection';
@@ -46,7 +47,7 @@ import { BulkActionsBar } from './bulk-actions-bar';
 import { Transaction } from '../model/types';
 import { useAnomalies } from '@/features/reporting/api/use-anomalies';
 import { anomalyMarks } from '../model/anomaly-marks';
-import { operationState, stateFilterToQuery, type StateFilter } from '../model/operation-state';
+import { operationState } from '../model/operation-state';
 import { useReportingStats } from '@/features/reporting/api/use-reporting-stats';
 
 const PAGE_SIZE = 25;
@@ -84,10 +85,7 @@ export function TransactionList({
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [transactionToMakeRecurring, setTransactionToMakeRecurring] = useState<Transaction | null>(null);
   
-  const limit = PAGE_SIZE;
   const [selectedPeriodId, setSelectedPeriodId] = useState<string | 'all'>('all');
-  // Filtre d'état : appliqué tout de suite (hors panneau), il se combine avec les autres filtres.
-  const [stateFilter, setStateFilter] = useState<StateFilter>(initialFilters?.state ?? 'all');
   const pointed = usePointedFromUpcoming();
   
   const effectivePeriodId = periodId || (compact ? activePeriodId : (period ?? selectedPeriodId));
@@ -95,98 +93,17 @@ export function TransactionList({
   const { page, setPage, resetPage } = useListPage(effectivePeriodId);
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'all'>(initialFilters?.categoryId ?? 'all');
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [minAmount, setMinAmount] = useState('');
-  const [maxAmount, setMaxAmount] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-
-  const [appliedFilters, setAppliedFilters] = useState({
-    ids: initialFilters?.ids ?? ([] as string[]),
-    search: '',
-    categoryId: initialFilters?.categoryId ?? 'all',
-    selectedTagIds: [] as string[],
-    minAmount: '',
-    maxAmount: '',
-    startDate: '',
-    endDate: '',
-  });
+  const filters = useTransactionFilters(initialFilters, resetPage);
 
   const filterOptions = useMemo(() => ({
     periodId: effectivePeriodId === 'all' ? undefined : (effectivePeriodId || undefined),
-    ids: appliedFilters.ids.length > 0 ? appliedFilters.ids.join(',') : undefined,
-    search: appliedFilters.search || undefined,
-    categoryId: appliedFilters.categoryId === 'all' ? undefined : appliedFilters.categoryId,
-    tagIds: appliedFilters.selectedTagIds.length > 0 ? appliedFilters.selectedTagIds.join(',') : undefined,
-    minAmount: toOptionalCents(appliedFilters.minAmount),
-    maxAmount: toOptionalCents(appliedFilters.maxAmount),
-    startDate: appliedFilters.startDate || undefined,
-    endDate: appliedFilters.endDate || undefined,
-    ...stateFilterToQuery(stateFilter),
+    ...filters.queryOptions,
     page,
-    limit,
-  }), [page, limit, effectivePeriodId, appliedFilters, stateFilter]);
-
-  const handleApplyFilters = () => {
-    resetPage();
-    setAppliedFilters({
-      // Les identifiants d'un lien ne s'éditent pas ici : ils tiennent jusqu'à la réinitialisation.
-      ids: appliedFilters.ids,
-      search,
-      categoryId: selectedCategoryId,
-      selectedTagIds,
-      minAmount,
-      maxAmount,
-      startDate,
-      endDate,
-    });
-  };
-
-  const handleResetFilters = () => {
-    const defaultFilters = {
-      ids: [] as string[],
-      search: '',
-      categoryId: 'all',
-      selectedTagIds: [],
-      minAmount: '',
-      maxAmount: '',
-      startDate: '',
-      endDate: '',
-    };
-    setSearch('');
-    setSelectedCategoryId('all');
-    setSelectedTagIds([]);
-    setMinAmount('');
-    setMaxAmount('');
-    setStartDate('');
-    setEndDate('');
-    setStateFilter('all');
-    resetPage();
-    setAppliedFilters(defaultFilters);
-  };
-
-  const activeFiltersCount = useMemo(() => {
-    return [
-      appliedFilters.ids.length > 0,
-      appliedFilters.search,
-      appliedFilters.categoryId !== 'all',
-      appliedFilters.selectedTagIds.length > 0,
-      toOptionalCents(appliedFilters.minAmount),
-      toOptionalCents(appliedFilters.maxAmount),
-      appliedFilters.startDate,
-      appliedFilters.endDate,
-      stateFilter !== 'all'
-    ].filter(Boolean).length;
-  }, [appliedFilters, stateFilter]);
+    limit: PAGE_SIZE,
+  }), [page, effectivePeriodId, filters.queryOptions]);
 
   // N du filtre « À pointer » : le reste à pointer de la période choisie (stats existantes, comme les soldes de tête).
   const { data: periodStats } = useReportingStats(activeAccountId, compact ? null : activePeriodId);
-  const handleStateChange = (value: StateFilter) => {
-    resetPage();
-    setStateFilter(value);
-  };
 
   const { data: transactions, isLoading, isError } = useTransactions(activeAccountId, filterOptions);
   // Anomalies de la période partagée avec Aujourd'hui (ignorées exclues par le back) : marques sur les lignes.
@@ -337,20 +254,20 @@ export function TransactionList({
 
       {!compact && (
         <TransactionFilters 
-          search={search} setSearch={setSearch}
+          search={filters.search} setSearch={filters.setSearch}
           isFilterOpen={isFilterOpen} setIsFilterOpen={setIsFilterOpen}
-          activeFiltersCount={activeFiltersCount}
+          activeFiltersCount={filters.activeFiltersCount}
           activeAccountId={activeAccountId}
-          selectedCategoryId={selectedCategoryId} setSelectedCategoryId={setSelectedCategoryId}
-          selectedTagIds={selectedTagIds} setSelectedTagIds={setSelectedTagIds}
-          stateFilter={stateFilter} onStateChange={handleStateChange} toPointCount={periodStats?.cardCount}
-          minAmount={minAmount} setMinAmount={setMinAmount}
-          maxAmount={maxAmount} setMaxAmount={setMaxAmount}
-          startDate={startDate} setStartDate={setStartDate}
-          endDate={endDate} setEndDate={setEndDate}
+          selectedCategoryId={filters.selectedCategoryId} setSelectedCategoryId={filters.setSelectedCategoryId}
+          selectedTagIds={filters.selectedTagIds} setSelectedTagIds={filters.setSelectedTagIds}
+          stateFilter={filters.stateFilter} onStateChange={filters.changeState} toPointCount={periodStats?.cardCount}
+          minAmount={filters.minAmount} setMinAmount={filters.setMinAmount}
+          maxAmount={filters.maxAmount} setMaxAmount={filters.setMaxAmount}
+          startDate={filters.startDate} setStartDate={filters.setStartDate}
+          endDate={filters.endDate} setEndDate={filters.setEndDate}
           effectivePeriodId={effectivePeriodId || 'all'} setSelectedPeriodId={setSelectedPeriodId}
           periods={periods} periodId={periodId} periodControlled={period !== undefined}
-          onApply={handleApplyFilters} onReset={handleResetFilters}
+          onApply={filters.apply} onReset={filters.reset}
           t={t}
         />
       )}
@@ -362,7 +279,7 @@ export function TransactionList({
       {isError && (
         <div role="alert" data-testid="list-error" className="flex flex-col items-start gap-3 rounded-xl border p-6">
           <p className="text-sm text-muted-foreground">{t('list_error')}</p>
-          <Button variant="outline" size="sm" onClick={handleResetFilters}>{t('back_to_full_list')}</Button>
+          <Button variant="outline" size="sm" onClick={filters.reset}>{t('back_to_full_list')}</Button>
         </div>
       )}
 
