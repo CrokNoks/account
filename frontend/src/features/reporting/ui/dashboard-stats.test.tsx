@@ -190,11 +190,65 @@ describe('Barre des soldes', () => {
       expect(screen.getByTestId('forecast-title-mobile').textContent).toBe('Prévu en fin de période');
     });
 
-    it('masque En banque et le solde à venir sur mobile (bureau seulement)', () => {
+    it('garde les petits soldes du bureau masqués sur mobile, et le prévu visible', () => {
       renderBar();
       expect(screen.getByTestId('balance-bank').closest('.max-lg\\:hidden')).not.toBeNull();
       expect(screen.getByTestId('balance-upcoming').closest('.max-lg\\:hidden')).not.toBeNull();
       expect(screen.getByTestId('balance-forecast').closest('.max-lg\\:hidden')).toBeNull();
+    });
+
+    describe('En banque et À venir en tête (période active)', () => {
+      const initialStats = stats.value;
+      afterEach(() => {
+        stats.value = initialStats;
+      });
+      const mobile = (id: string) => screen.getByTestId(id);
+      const amount = (id: string) => mobile(id).querySelector('[data-amount]') as HTMLElement;
+
+      it('chaque libellé porte son montant, trois montants différents, côte à côte et visibles sur mobile', () => {
+        stats.value = { ...stats.value, realBankBalance: '340000', upcomingBalance: '345000', forecastBalance: '330000' };
+        renderBar();
+        const bank = mobile('balance-bank-mobile');
+        const upcoming = mobile('balance-upcoming-mobile');
+        expect(bank.textContent).toContain('En banque');
+        expect(text(bank)).toContain('3400,00€');
+        expect(upcoming.textContent).toContain('À venir');
+        expect(text(upcoming)).toContain('3450,00€');
+        expect(text(mobile('balance-forecast'))).toContain('3300,00€');
+        expect(bank.parentElement).toBe(upcoming.parentElement);
+        expect(bank.closest('.max-lg\\:hidden')).toBeNull();
+        expect(bank.parentElement!.className).toContain('lg:hidden');
+      });
+
+      it('en tête, avant le prévu, et le prévu est plus petit que les deux soldes', () => {
+        renderBar();
+        const bank = mobile('balance-bank-mobile');
+        const forecast = mobile('balance-forecast');
+        expect(bank.compareDocumentPosition(forecast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const size = (el: Element) => /max-lg:text-(xs|sm|base|lg|xl|2xl|3xl|4xl)/.exec(el.className)![1];
+        const order = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl'];
+        const forecastSize = order.indexOf(size(forecast.querySelector('[data-amount]')!));
+        expect(order.indexOf(size(amount('balance-bank-mobile')))).toBeGreaterThan(forecastSize);
+        expect(order.indexOf(size(amount('balance-upcoming-mobile')))).toBeGreaterThan(forecastSize);
+      });
+
+      it('garde le prévu titré, « Jour X sur Y » et la composition', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 10, 15, 12));
+        renderBar();
+        expect(screen.getByTestId('forecast-title-mobile').textContent).toBe('Prévu le 30 nov.');
+        expect(screen.getByTestId('period-day').textContent).toBe('Jour 15 sur 30');
+        expect(screen.getByTestId('composition')).toBeTruthy();
+      });
+
+      it('solde négatif : « - » et orange d\'alerte sur En banque et sur À venir', () => {
+        stats.value = { ...stats.value, realBankBalance: '-12345', upcomingBalance: '-6789' };
+        renderBar();
+        for (const [id, digits] of [['balance-bank-mobile', '-123,45'], ['balance-upcoming-mobile', '-67,89']]) {
+          expect(amount(id).className).toContain('text-warn');
+          expect(text(amount(id))).toContain(digits);
+        }
+      });
     });
   });
 
@@ -221,7 +275,7 @@ describe('Barre des soldes', () => {
       expect(screen.getByTestId('forecast-title-mobile').textContent).toBe('Solde en banque au 31 oct.');
       expect(text(screen.getByTestId('balance-forecast'))).toContain('3400,00€');
       expect(text(screen.getByTestId('balance-forecast'))).not.toContain('3300,00€');
-      for (const id of ['balance-bank', 'balance-upcoming', 'composition']) {
+      for (const id of ['balance-bank', 'balance-upcoming', 'balance-bank-mobile', 'balance-upcoming-mobile', 'composition']) {
         expect(screen.queryByTestId(id)).toBeNull();
       }
       expect(document.body.textContent).not.toMatch(/Prévu/);

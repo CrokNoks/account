@@ -14,7 +14,7 @@ import { ForecastComposition } from "./forecast-composition";
 import { PeriodSubtitle } from "./period-subtitle";
 
 /**
- * Bloc hero de l'écran Aujourd'hui : le prévu de fin de période (chiffre principal, celui de
+ * Bloc hero de l'écran Aujourd'hui : le prévu de fin de période (chiffre principal sur bureau, celui de
  * « stats », jamais recalculé ici), le solde en banque, le solde à venir et la composition du prévu.
  */
 export function BalanceBar() {
@@ -44,6 +44,23 @@ export function BalanceBar() {
       <Card className="border-2 shadow-sm overflow-hidden p-4 max-lg:p-3 max-lg:gap-3 flex flex-col gap-4">
         <PeriodSubtitle period={period} testId="period-subtitle-desktop" className="max-lg:hidden -mb-2 text-sm text-muted-foreground" />
         <div className="flex flex-col gap-4 max-lg:gap-1 lg:flex-row lg:items-end lg:justify-between">
+        {/* Mobile, période active : En banque et À venir en tête, en gros ; le prévu passe dessous, en plus petit. */}
+        {!closed && (
+        <div className="lg:hidden grid grid-cols-2 gap-3 mb-1">
+          <div data-testid="balance-bank-mobile" className="min-w-0">
+            <p className="text-sm font-medium text-muted-foreground">{t('bank_title')}</p>
+            <p data-amount className={cn("max-lg:text-2xl font-black tracking-tight tabular-nums whitespace-nowrap", present(stats.realBankBalance, 'balance').className)}>
+              {present(stats.realBankBalance, 'balance').text}
+            </p>
+          </div>
+          <div data-testid="balance-upcoming-mobile" className="min-w-0">
+            <p className="text-sm font-medium text-muted-foreground">{t('upcoming_title')}</p>
+            <p data-amount className={cn("max-lg:text-2xl font-black tracking-tight tabular-nums whitespace-nowrap", present(stats.upcomingBalance, 'balance').className)}>
+              {present(stats.upcomingBalance, 'balance').text}
+            </p>
+          </div>
+        </div>
+        )}
         <div data-testid="balance-forecast">
           <p data-testid="forecast-title" className="max-lg:hidden text-sm font-medium text-muted-foreground">
             {title}
@@ -51,7 +68,7 @@ export function BalanceBar() {
           <p data-testid="forecast-title-mobile" className="lg:hidden text-sm font-medium text-muted-foreground">
             {title}
           </p>
-          <p data-amount className={cn("text-3xl max-lg:text-3xl font-black tracking-tight", present(mainAmount, 'balance').className)}>
+          <p data-amount className={cn("text-3xl font-black tracking-tight", closed ? "max-lg:text-3xl" : "max-lg:text-lg", present(mainAmount, 'balance').className)}>
             {present(mainAmount, 'balance').text}
           </p>
           {progress && !closed && (
@@ -60,7 +77,7 @@ export function BalanceBar() {
             </p>
           )}
         </div>
-        {/* Mobile : En banque est dans la composition du prévu, le solde à venir est en tête d'Opérations. */}
+        {/* Bureau : petits soldes à droite du prévu (sur mobile, ils sont en tête, plus haut). */}
         {!closed && (
         <div className="max-lg:hidden flex gap-8">
           <div data-testid="balance-bank">
