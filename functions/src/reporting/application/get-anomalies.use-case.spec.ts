@@ -344,7 +344,7 @@ describe('GetAnomaliesUseCase', () => {
         mkTx('A', -2500),
         mkTx('B', -2500),
       ]);
-      ignore('DUP-TRS-A', 'DUP-TRS-B');
+      ignore('DUP-TRS-a', 'DUP-TRS-b');
       expect(await useCase.execute(accountId)).toHaveLength(0);
     });
 
@@ -357,7 +357,7 @@ describe('GetAnomaliesUseCase', () => {
         Promise.resolve(
           acc === 'acc-1'
             ? new Set<string>()
-            : new Set(['DUP-TRS-A', 'DUP-TRS-B']),
+            : new Set(['DUP-TRS-a', 'DUP-TRS-b']),
         ),
       );
       const anomalies = await useCase.execute(accountId);
@@ -372,7 +372,7 @@ describe('GetAnomaliesUseCase', () => {
         mkTx('A', -2500),
         mkTx('B', -2500),
       ]);
-      ignore('OUT-TRS-A');
+      ignore('OUT-TRS-a');
       const anomalies = await useCase.execute(accountId);
       expect(anomalies.map((a) => a.type)).toEqual(['duplicate']);
       expect(anomalies[0].transactionIds).toEqual(['A', 'B']);
@@ -383,7 +383,7 @@ describe('GetAnomaliesUseCase', () => {
         ...hist(),
         mkTx('A', -4000),
       ]);
-      ignore('DUP-TRS-A');
+      ignore('DUP-TRS-a');
       const anomalies = await useCase.execute(accountId);
       expect(anomalies.map((a) => a.transactionIds)).toEqual([['A']]);
     });
@@ -395,7 +395,7 @@ describe('GetAnomaliesUseCase', () => {
         mkTx('C', -3000, 'cat-1', 11),
         mkTx('D', -3000, 'cat-1', 11),
       ]);
-      ignore('DUP-TRS-A', 'DUP-TRS-B');
+      ignore('DUP-TRS-a', 'DUP-TRS-b');
       const anomalies = await useCase.execute(accountId);
       expect(anomalies.map((a) => a.transactionIds)).toEqual([['C', 'D']]);
     });
@@ -407,7 +407,7 @@ describe('GetAnomaliesUseCase', () => {
         mkTx('A', -4000),
         mkTx('B', -4000, 'cat-1', 11),
       ]);
-      ignore('OUT-TRS-A');
+      ignore('OUT-TRS-a');
       const anomalies = await useCase.execute(accountId);
       expect(anomalies.map((a) => a.transactionIds)).toEqual([['B']]);
       expect(anomalies[0].description).toContain('10,00');
@@ -419,7 +419,7 @@ describe('GetAnomaliesUseCase', () => {
         mkTx('A', -2500),
         mkTx('C', -2500),
       ]);
-      ignore('DUP-TRS-A', 'DUP-TRS-B', 'DUP-TRS-C');
+      ignore('DUP-TRS-a', 'DUP-TRS-b', 'DUP-TRS-c');
       expect(await useCase.execute(accountId)).toHaveLength(0);
     });
 

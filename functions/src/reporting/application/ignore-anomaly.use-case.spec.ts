@@ -36,28 +36,39 @@ describe('IgnoreAnomalyUseCase', () => {
 
     expect(ignored.addKeys).toHaveBeenCalledTimes(1);
     expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
-      'DUP-TRS-A',
-      'DUP-TRS-B',
+      'DUP-TRS-a',
+      'DUP-TRS-b',
     ]);
     expect(transactions.updateMany).not.toHaveBeenCalled();
   });
 
   it('uses the outlier code for an outlier', async () => {
     await useCase.execute('acc-1', ['A'], 'outlier');
-    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', ['OUT-TRS-A']);
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', ['OUT-TRS-a']);
   });
 
   it('writes one key per unique id', async () => {
     await useCase.execute('acc-1', ['A', 'A', 'B'], 'duplicate');
     expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
-      'DUP-TRS-A',
-      'DUP-TRS-B',
+      'DUP-TRS-a',
+      'DUP-TRS-b',
+    ]);
+  });
+
+  it('writes one key when the same uuid is given in two cases', async () => {
+    await useCase.execute(
+      'acc-1',
+      ['ABCDEF01-2345-6789-ABCD-EF0123456789', 'abcdef01-2345-6789-abcd-ef0123456789'],
+      'duplicate',
+    );
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
+      'DUP-TRS-abcdef01-2345-6789-abcd-ef0123456789',
     ]);
   });
 
   it('refuses (404) the whole request when one transaction is of another account, without any write', async () => {
     transactions.findById.mockImplementation((id: string) =>
-      Promise.resolve(tx(id, id === 'B' ? 'other-acc' : 'acc-1')),
+      Promise.resolve(tx(id, id === 'b' ? 'other-acc' : 'acc-1')),
     );
     await expect(
       useCase.execute('acc-1', ['A', 'B'], 'duplicate'),

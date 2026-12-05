@@ -24,10 +24,6 @@ export function useIgnoreAnomaly(periodId?: string | null) {
       queryClient.invalidateQueries({
         queryKey: ['anomalies', accountId, periodId],
       });
-      // Optionally invalidate transactions if we want to fetch the updated metadata
-      queryClient.invalidateQueries({
-        queryKey: ['transactions', accountId],
-      });
     },
   });
 }

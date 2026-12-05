@@ -5,6 +5,13 @@ describe('anomalyKey', () => {
     expect(anomalyKey('duplicate', 'x')).toBe('DUP-TRS-x');
     expect(anomalyKey('outlier', 'x')).toBe('OUT-TRS-x');
   });
+
+  it('lowercases the id so a uuid has one key whatever its case', () => {
+    const id = 'ABCDEF01-2345-6789-ABCD-EF0123456789';
+    expect(anomalyKey('duplicate', id)).toBe(
+      'DUP-TRS-abcdef01-2345-6789-abcd-ef0123456789',
+    );
+  });
 });
 
 describe('isIgnored', () => {
@@ -16,5 +23,6 @@ describe('isIgnored', () => {
     expect(isIgnored(ignored, 'duplicate', 'b')).toBe(true);
     expect(isIgnored(ignored, 'outlier', 'b')).toBe(false);
     expect(isIgnored(ignored, 'outlier', 'c')).toBe(false);
+    expect(isIgnored(ignored, 'outlier', 'A')).toBe(true);
   });
 });

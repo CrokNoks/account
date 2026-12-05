@@ -5,7 +5,7 @@ export type AnomalyType = 'duplicate' | 'outlier';
 const CODES: Record<AnomalyType, string> = { duplicate: 'DUP', outlier: 'OUT' };
 
 export function anomalyKey(type: AnomalyType, transactionId: string): string {
-  return `${CODES[type]}-TRS-${transactionId}`;
+  return `${CODES[type]}-TRS-${transactionId.toLowerCase()}`;
 }
 
 export function isIgnored(

@@ -18,7 +18,7 @@ export class IgnoreAnomalyUseCase {
     transactionIds: string[],
     type: AnomalyType,
   ): Promise<void> {
-    const ids = [...new Set(transactionIds)];
+    const ids = [...new Set(transactionIds.map((id) => id.toLowerCase()))];
 
     // Tout est vérifié avant la première écriture : 404 identique pour une
     // transaction inconnue et pour celle d'un autre compte.
