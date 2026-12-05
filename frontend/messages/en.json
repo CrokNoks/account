@@ -1,5 +1,6 @@
 {
   "Navigation": {
+    "projection": "Projection",
     "today": "Today",
     "operations": "Transactions",
     "analysis": "Analysis",
@@ -92,6 +93,22 @@
     "pace_budget": "Budget",
     "pace_day": "Day {day}",
     "pace_empty": "Nothing to show yet"
+  },
+  "Projection": {
+    "title": "End-of-period projection",
+    "final": "Projected end-of-period balance",
+    "today": "Upcoming balance today",
+    "no_previous": "No previous period to project from yet",
+    "no_end_date": "The period has no end date: projection unavailable",
+    "closed": "The projection is only available for the active period",
+    "by_category": "Projected flows by category",
+    "uncategorized": "Uncategorized",
+    "actual": "Actual",
+    "projected": "Projected",
+    "previous": "Previous period",
+    "day": "Day {day}",
+    "link": "See the end-of-period projection",
+    "empty": "Nothing to show yet"
   },
   "Reporting": {
     "breakdown": "Budget Breakdown",

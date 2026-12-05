@@ -9,11 +9,12 @@ const DASHBOARD = join(__dirname, '../../../app/[locale]/(dashboard)');
  * Page -> comment on l'atteint (entrée, Réglages ou sous-page de l'entrée). Les 5 anciennes adresses
  * (/evolution, /flux, /depassements, /calendar, /cashflow) sont retirées volontairement : 404.
  */
-const REACHED_BY: Record<string, { entry: string; via: 'entry' | 'settings' | 'subpage' }> = {
+const REACHED_BY: Record<string, { entry: string; via: 'entry' | 'settings' | 'subpage' | 'link' }> = {
   '/': { entry: '/', via: 'entry' },
   '/transactions': { entry: '/transactions', via: 'entry' },
   '/transactions/import': { entry: '/transactions', via: 'subpage' },
   '/analyses': { entry: '/analyses', via: 'entry' },
+  '/projection': { entry: '/', via: 'link' },
   '/budgets': { entry: '/budgets', via: 'entry' },
   '/budgets/fixed': { entry: '/budgets', via: 'subpage' },
   '/echeances': { entry: '/echeances', via: 'entry' },
@@ -43,6 +44,7 @@ describe('aucune page existante ne devient inaccessible', () => {
       expect(activeEntryHref(route)).toBe(entry);
       if (via === 'entry') expect(NAV_ENTRIES.map((e) => e.href)).toContain(route);
       if (via === 'settings') expect(SETTINGS_PAGES.map((p) => p.href)).toContain(route);
+      if (via === 'link') expect(readFileSync(join(DASHBOARD, 'page.tsx'), 'utf8')).toContain(`href="${route}"`);
       if (via === 'subpage') expect(route.startsWith(`${entry}/`)).toBe(true);
     });
   }

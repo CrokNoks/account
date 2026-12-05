@@ -5,7 +5,7 @@ import { usePeriods } from "@/features/budgets/api/use-periods";
 import { useAccounts } from "@/features/accounts/api/use-accounts";
 import { useUiStore } from "@/shared/model/use-ui-store";
 import { useTranslations } from 'next-intl';
-import { useRouter } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import { HelpButton } from "@/shared/ui/tour/HelpButton";
 import { useEffect } from 'react';
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { CreatePeriodDialog } from "@/features/periods/ui/create-period-dialog";
 
 export default function Home() {
   const t = useTranslations('Dashboard');
+  const tp = useTranslations('Projection');
   const router = useRouter();
   const { activeAccountId, activePeriodId, setActivePeriodId } = useAccountStore();
   const { startTour, completedTours, setCreateTransactionDrawerOpen } = useUiStore();
@@ -89,6 +90,10 @@ export default function Home() {
         </div>
       ) : (
         <>
+          <Link href="/projection" className="text-sm font-medium text-primary hover:underline w-fit">
+            {tp('link')}
+          </Link>
+
           {/* Rythme (2/3) et À traiter (1/3) ; sur mobile, À traiter seul. */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-8">
             <div className="lg:col-span-2 max-lg:hidden">

@@ -52,8 +52,12 @@ describe('headerTitleKey', () => {
     expect(fr.Navigation.analysis).toBe('Analyses');
   });
 
+  it('titles the projection page', () => {
+    expect(headerTitleKey('/fr/projection')).toBe('projection');
+  });
+
   it('only returns keys that exist in both languages', () => {
-    for (const path of ['/', '/settings', '/echeances', '/analyses', '/accounts', '/categories', '/tags', '/smart-rules', '/recurring', '/budgets', '/transactions', '/transactions/import']) {
+    for (const path of ['/', '/settings', '/echeances', '/analyses', '/projection', '/accounts', '/categories', '/tags', '/smart-rules', '/recurring', '/budgets', '/transactions', '/transactions/import']) {
       const key = headerTitleKey(path) as keyof typeof fr.Navigation;
       expect(fr.Navigation[key], path).toBeTruthy();
       expect(en.Navigation[key], path).toBeTruthy();

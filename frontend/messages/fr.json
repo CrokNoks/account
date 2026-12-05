@@ -1,5 +1,6 @@
 {
   "Navigation": {
+    "projection": "Projection",
     "today": "Aujourd'hui",
     "operations": "Opérations",
     "analysis": "Analyses",
@@ -92,6 +93,22 @@
     "pace_budget": "Budget",
     "pace_day": "Jour {day}",
     "pace_empty": "Aucune donnée à afficher pour l'instant"
+  },
+  "Projection": {
+    "title": "Projection de fin de période",
+    "final": "Solde projeté en fin de période",
+    "today": "À venir aujourd'hui",
+    "no_previous": "Pas encore de période précédente pour projeter",
+    "no_end_date": "La période n'a pas de date de fin : projection impossible",
+    "closed": "La projection n'est proposée que pour la période active",
+    "by_category": "Flux projetés par catégorie",
+    "uncategorized": "Sans catégorie",
+    "actual": "Réel",
+    "projected": "Projeté",
+    "previous": "Période précédente",
+    "day": "Jour {day}",
+    "link": "Voir la projection de fin de période",
+    "empty": "Aucune donnée à afficher pour l'instant"
   },
   "Reporting": {
     "breakdown": "Répartition budgétaire",

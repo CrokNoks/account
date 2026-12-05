@@ -30,7 +30,10 @@ vi.mock('@/shared/model/use-ui-store', () => ({
     setCreateTransactionDrawerOpen: state.openDrawer,
   }),
 }));
-vi.mock('@/i18n/routing', () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock('@/i18n/routing', () => ({
+  useRouter: () => ({ push: state.push }),
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
+}));
 vi.mock('@/shared/ui/tour/HelpButton', () => ({ HelpButton: () => <span data-testid="help" /> }));
 vi.mock('@/features/reporting/ui/dashboard-stats', () => ({
   BalanceBar: () => (
@@ -150,6 +153,11 @@ describe('Écran Aujourd\'hui', () => {
     });
   });
 
+  it('propose la page Projection pour la période active', () => {
+    renderHome();
+    expect(screen.getByRole('link', { name: 'Voir la projection de fin de période' }).getAttribute('href')).toBe('/projection');
+  });
+
   describe('période clôturée', () => {
     beforeEach(() => {
       state.periods = [{ id: 'p1', startDate: '2026-10-01', endDate: '2026-10-31', isActive: false }];
@@ -161,6 +169,11 @@ describe('Écran Aujourd\'hui', () => {
       for (const id of ['pace', 'to-handle', 'bills', 'watch']) expect(screen.queryByTestId(id)).toBeNull();
       // Budgets variables remplace « à surveiller » sur mobile : visible sur les deux largeurs
       expect(screen.getByTestId('budgets').closest('.max-lg\\:hidden')).toBeNull();
+    });
+
+    it('ne propose pas la projection (période active seulement)', () => {
+      renderHome();
+      expect(screen.queryByRole('link', { name: 'Voir la projection de fin de période' })).toBeNull();
     });
 
     it('garde le sélecteur de période', () => {

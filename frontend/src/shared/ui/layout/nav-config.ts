@@ -41,6 +41,8 @@ const ROUTES: readonly Route[] = [
   { path: '/transactions', entry: '/transactions', titleKey: 'operations' },
   { path: '/transactions/import', entry: '/transactions', titleKey: 'import' },
   { path: '/analyses', entry: '/analyses', titleKey: 'analysis' },
+  // Page de la période active, proposée par un lien du tableau de bord (pas une entrée du menu).
+  { path: '/projection', entry: '/', titleKey: 'projection' },
   { path: '/budgets', entry: '/budgets', titleKey: 'budgets' },
   { path: '/budgets/fixed', entry: '/budgets', titleKey: 'budgets' },
   { path: '/echeances', entry: '/echeances', titleKey: 'due_dates' },

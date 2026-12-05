@@ -166,3 +166,26 @@ export interface CategoryOverrunsChartResponse {
   categoryId: string;
   points: CategoryOverrunChartPoint[];
 }
+
+export interface PeriodProjectionPoint {
+  day: number;
+  date: string;
+  actual: string | null;
+  projected: string | null;
+  previous: string | null;
+}
+
+/** Réponse de la projection de fin de période (montants en centimes, chaînes). Sans `ok`, aucune courbe ni montant. */
+export type PeriodProjection =
+  | { status: 'no_previous'; previousPeriodId: string | null }
+  | { status: 'no_end_date'; previousPeriodId: string | null }
+  | {
+      status: 'ok';
+      previousPeriodId: string;
+      points: PeriodProjectionPoint[];
+      todayDay: number;
+      lastDay: number;
+      upcomingToday: string;
+      finalBalance: string;
+      byCategory: Array<{ categoryId: string | null; amount: string }>;
+    };
