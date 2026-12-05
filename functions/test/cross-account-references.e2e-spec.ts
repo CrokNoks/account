@@ -490,11 +490,24 @@ describe('Cross-account references (e2e)', () => {
         .set(auth())
         .send({ transactionIds: ids, type: 'outlier' });
 
-    it('marks transactions of the account', async () => {
+    it('records the ignored key for the account', async () => {
       await send(['00000000-0000-4000-8000-000000000016']).expect(201, {
         success: true,
       });
-      expect(mocks.transactions.updateMany).toHaveBeenCalledTimes(1);
+      expect(mocks.ignoredAnomalies.addKeys).toHaveBeenCalledWith(
+        '00000000-0000-4000-8000-000000000101',
+        ['OUT-TRS-00000000-0000-4000-8000-000000000016'],
+      );
+      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 beyond 100 transactions', async () => {
+      const ids = Array.from(
+        { length: 101 },
+        (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      );
+      await send(ids).expect(400);
+      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
     });
 
     it('answers 404 without writing when a transaction is of another account', async () => {
@@ -518,13 +531,13 @@ describe('Cross-account references (e2e)', () => {
         '00000000-0000-4000-8000-000000000016',
         '00000000-0000-4000-8000-000000000018',
       ]).expect(404);
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
+      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
     });
 
     it('answers 404 without writing for an unknown transaction', async () => {
       mocks.transactions.findById.mockResolvedValue(null);
       await send(['00000000-0000-4000-8000-000000000042']).expect(404);
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
+      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
     });
   });
 });

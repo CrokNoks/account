@@ -4,11 +4,12 @@ import { TransactionRepository } from '../../transactions/domain/transaction.rep
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
-import { subMonths } from 'date-fns';
+import { IgnoredAnomalyRepository } from '../domain/ignored-anomaly.repository.interface';
 
 describe('GetAnomaliesUseCase', () => {
   let useCase: GetAnomaliesUseCase;
   let transactionRepository: jest.Mocked<TransactionRepository>;
+  let ignoredRepository: jest.Mocked<IgnoredAnomalyRepository>;
 
   const accountId = 'acc-1';
   const now = new Date(2026, 5, 15); // June 15, 2026
@@ -36,11 +37,18 @@ describe('GetAnomaliesUseCase', () => {
           provide: CategoryRepository,
           useValue: { findAllByAccount: jest.fn().mockResolvedValue([]) },
         },
+        {
+          provide: IgnoredAnomalyRepository,
+          useValue: {
+            findKeysByAccount: jest.fn().mockResolvedValue(new Set<string>()),
+          },
+        },
       ],
     }).compile();
 
     useCase = module.get<GetAnomaliesUseCase>(GetAnomaliesUseCase);
     transactionRepository = module.get(TransactionRepository);
+    ignoredRepository = module.get(IgnoredAnomalyRepository);
   });
 
   afterEach(() => {
@@ -303,61 +311,136 @@ describe('GetAnomaliesUseCase', () => {
     expect(anomalies[0].transactionIds).toEqual(['out-1']);
   });
 
-  it('should ignore anomalies marked in metadata', async () => {
-    const accountId = 'acc-1';
-    const now = new Date();
-
-    const transactions = [
+  describe('ignored keys', () => {
+    const mkTx = (id: string, amount: number, cat = 'cat-1', day = 10) =>
       Transaction.create({
-        id: 'out-1',
+        id,
         accountId,
-        categoryId: 'cat-1',
-        date: now,
-        description: 'Outlier',
-        amount: BigInt(-100000), // 1000€
+        categoryId: cat,
+        date: new Date(2026, 5, day),
+        description: id,
+        amount: BigInt(amount),
         reconciled: false,
         pending: false,
-        metadata: { ignoredAnomalies: ['outlier'] },
-      }),
-      Transaction.create({
-        id: 'h1',
-        accountId,
-        categoryId: 'cat-1',
-        date: subMonths(now, 1),
-        description: 'H1',
-        amount: BigInt(-1000),
-        reconciled: false,
-        pending: false,
-      }),
-      Transaction.create({
-        id: 'h2',
-        accountId,
-        categoryId: 'cat-1',
-        date: subMonths(now, 2),
-        description: 'H2',
-        amount: BigInt(-1100),
-        reconciled: false,
-        pending: false,
-      }),
-      Transaction.create({
-        id: 'h3',
-        accountId,
-        categoryId: 'cat-1',
-        date: subMonths(now, 3),
-        description: 'H3',
-        amount: BigInt(-900),
-        reconciled: false,
-        pending: false,
-      }),
-    ];
+      });
+    const hist = (cat = 'cat-1') =>
+      [1, 2, 3].map((m) =>
+        Transaction.create({
+          id: `h${m}`,
+          accountId,
+          categoryId: cat,
+          date: new Date(2026, 5 - m, 1),
+          description: 'h',
+          amount: BigInt(-1000),
+          reconciled: false,
+          pending: false,
+        }),
+      );
+    const ignore = (...keys: string[]) =>
+      ignoredRepository.findKeysByAccount.mockResolvedValue(new Set(keys));
 
-    transactionRepository.findAllByAccountUnpaginated.mockResolvedValue(
-      transactions,
-    );
+    it('drops a duplicate whose transactions are all ignored', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        mkTx('A', -2500),
+        mkTx('B', -2500),
+      ]);
+      ignore('DUP-TRS-A', 'DUP-TRS-B');
+      expect(await useCase.execute(accountId)).toHaveLength(0);
+    });
 
-    const anomalies = await useCase.execute(accountId);
+    it('reads the keys of the requested account only', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        mkTx('A', -2500),
+        mkTx('B', -2500),
+      ]);
+      ignoredRepository.findKeysByAccount.mockImplementation((acc) =>
+        Promise.resolve(
+          acc === 'acc-1'
+            ? new Set<string>()
+            : new Set(['DUP-TRS-A', 'DUP-TRS-B']),
+        ),
+      );
+      const anomalies = await useCase.execute(accountId);
+      expect(ignoredRepository.findKeysByAccount).toHaveBeenCalledWith(
+        accountId,
+      );
+      expect(anomalies).toHaveLength(1);
+    });
 
-    expect(anomalies).toHaveLength(0);
+    it('an ignored outlier key does not hide the transaction from duplicates', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        mkTx('A', -2500),
+        mkTx('B', -2500),
+      ]);
+      ignore('OUT-TRS-A');
+      const anomalies = await useCase.execute(accountId);
+      expect(anomalies.map((a) => a.type)).toEqual(['duplicate']);
+      expect(anomalies[0].transactionIds).toEqual(['A', 'B']);
+    });
+
+    it('an ignored duplicate key does not hide the transaction from outliers', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        ...hist(),
+        mkTx('A', -4000),
+      ]);
+      ignore('DUP-TRS-A');
+      const anomalies = await useCase.execute(accountId);
+      expect(anomalies.map((a) => a.transactionIds)).toEqual([['A']]);
+    });
+
+    it('keeps the other duplicate groups', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        mkTx('A', -2500),
+        mkTx('B', -2500),
+        mkTx('C', -3000, 'cat-1', 11),
+        mkTx('D', -3000, 'cat-1', 11),
+      ]);
+      ignore('DUP-TRS-A', 'DUP-TRS-B');
+      const anomalies = await useCase.execute(accountId);
+      expect(anomalies.map((a) => a.transactionIds)).toEqual([['C', 'D']]);
+    });
+
+    it('drops an ignored outlier but the average still counts it', async () => {
+      // moyenne -1000 grâce à l'historique ; A (-4000) ignorée, B (-4000) ne l'est pas
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        ...hist(),
+        mkTx('A', -4000),
+        mkTx('B', -4000, 'cat-1', 11),
+      ]);
+      ignore('OUT-TRS-A');
+      const anomalies = await useCase.execute(accountId);
+      expect(anomalies.map((a) => a.transactionIds)).toEqual([['B']]);
+      expect(anomalies[0].description).toContain('10,00');
+    });
+
+    it('a duplicate with one transaction deleted: the others stay ignored', async () => {
+      // A, B, C ignorés ensemble ; B supprimée ; A et C restent écartés
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        mkTx('A', -2500),
+        mkTx('C', -2500),
+      ]);
+      ignore('DUP-TRS-A', 'DUP-TRS-B', 'DUP-TRS-C');
+      expect(await useCase.execute(accountId)).toHaveLength(0);
+    });
+
+    it('no longer reads the legacy metadata.ignoredAnomalies', async () => {
+      const legacy = Transaction.create({
+        ...mkTx('A', -4000),
+        metadata: { ignoredAnomalies: ['outlier', 'duplicate'] },
+      });
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+        ...hist(),
+        legacy,
+      ]);
+      const anomalies = await useCase.execute(accountId);
+      expect(anomalies.map((a) => a.type)).toEqual(['outlier']);
+    });
+
+    it('propagates a key read error instead of showing everything', async () => {
+      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([]);
+      ignoredRepository.findKeysByAccount.mockRejectedValue(new Error('down'));
+      await expect(useCase.execute(accountId)).rejects.toThrow('down');
+    });
   });
 });
 
@@ -412,6 +495,9 @@ describe('GetAnomaliesUseCase : fenêtre de période (factures réservées)', ()
           .fn()
           .mockResolvedValue([{ id: 'paie', isPeriodTrigger: true }]),
       } as unknown as CategoryRepository,
+      {
+        findKeysByAccount: jest.fn().mockResolvedValue(new Set<string>()),
+      } as unknown as IgnoredAnomalyRepository,
     );
     return { useCase, repo };
   };

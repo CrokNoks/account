@@ -10,6 +10,8 @@ import {
   toDateOnly,
   todayDateOnly,
 } from '../../shared/domain/date-only';
+import { IgnoredAnomalyRepository } from '../domain/ignored-anomaly.repository.interface';
+import { isIgnored } from '../domain/anomaly-keys';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import {
   isInPeriodWindow,
@@ -35,6 +37,7 @@ export class GetAnomaliesUseCase {
     private readonly transactionRepository: TransactionRepository,
     private readonly periodRepository: PeriodRepository,
     private readonly categoryRepository: CategoryRepository,
+    private readonly ignoredAnomalyRepository: IgnoredAnomalyRepository,
   ) {}
 
   async execute(accountId: string, periodId?: string): Promise<Anomaly[]> {
@@ -64,11 +67,14 @@ export class GetAnomaliesUseCase {
 
     const historyStartDate = addMonthsDateOnly(targetStartDate, -6);
 
-    const allTransactions =
-      await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
+    // Une erreur de lecture des clés remonte : pas de repli qui ferait réapparaître les messages ignorés.
+    const [allTransactions, ignoredKeys] = await Promise.all([
+      this.transactionRepository.findAllByAccountUnpaginated(accountId, {
         startDate: historyStartDate,
         endDate: periodLoadEndDate(window),
-      });
+      }),
+      this.ignoredAnomalyRepository.findKeysByAccount(accountId),
+    ]);
 
     this.logger.log(
       `[GetAnomalies] Analyzing ${allTransactions.length} transactions for account ${accountId}`,
@@ -87,7 +93,10 @@ export class GetAnomaliesUseCase {
 
     const anomalies: Anomaly[] = [];
 
-    const duplicateGroups = this.findDuplicates(targetTransactions);
+    const duplicateGroups = this.findDuplicates(
+      targetTransactions,
+      ignoredKeys,
+    );
     for (const group of duplicateGroups) {
       anomalies.push({
         id: `dup-${group[0].id}`,
@@ -99,7 +108,11 @@ export class GetAnomaliesUseCase {
       });
     }
 
-    const outliers = this.findOutliers(targetTransactions, history);
+    const outliers = this.findOutliers(
+      targetTransactions,
+      history,
+      ignoredKeys,
+    );
     for (const outlier of outliers) {
       anomalies.push({
         id: `out-${outlier.transaction.id}`,
@@ -114,15 +127,16 @@ export class GetAnomaliesUseCase {
     return anomalies;
   }
 
-  private findDuplicates(transactions: Transaction[]): Transaction[][] {
+  private findDuplicates(
+    transactions: Transaction[],
+    ignoredKeys: ReadonlySet<string>,
+  ): Transaction[][] {
     const groups = new Map<string, Transaction[]>();
 
     for (const t of transactions) {
       if (t.amount >= BigInt(0) || t.amount > BigInt(-500)) continue;
 
-      const metadata = t.metadata;
-      const ignoredAnomalies = (metadata?.ignoredAnomalies as string[]) || [];
-      if (ignoredAnomalies.includes('duplicate')) continue;
+      if (isIgnored(ignoredKeys, 'duplicate', t.id)) continue;
 
       // Même jour, même montant, même catégorie (« sans catégorie » = une catégorie à part)
       const key = `${toDateOnly(t.date)}_${t.amount.toString()}_${t.categoryId ?? ''}`;
@@ -138,6 +152,7 @@ export class GetAnomaliesUseCase {
   private findOutliers(
     targetTransactions: Transaction[],
     allTransactions: Transaction[],
+    ignoredKeys: ReadonlySet<string>,
   ): { transaction: Transaction; average: bigint }[] {
     const outliers: { transaction: Transaction; average: bigint }[] = [];
     const targetIds = new Set(targetTransactions.map((t) => t.id));
@@ -159,9 +174,7 @@ export class GetAnomaliesUseCase {
     for (const t of targetTransactions) {
       if (!t.categoryId || t.amount >= BigInt(0)) continue;
 
-      const metadata = t.metadata;
-      const ignoredAnomalies = (metadata?.ignoredAnomalies as string[]) || [];
-      if (ignoredAnomalies.includes('outlier')) continue;
+      if (isIgnored(ignoredKeys, 'outlier', t.id)) continue;
 
       const stats = categoryAverages.get(t.categoryId);
       if (!stats || stats.count < 3) continue;

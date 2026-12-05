@@ -1,0 +1,204 @@
+# Ignorer un message à traiter (spec specs/ignorer-messages-a-traiter).
+# Les clés ignorées sont stockées par compte (table ignored_anomaly_keys), une par transaction et par type.
+# CA1 : ignorer un doublon -> il disparaît de GET anomalies.
+# CA2 : ignorer un écart (outlier) -> il disparaît.
+# CA3 : ignorer un type n'écarte pas l'autre sur la même transaction.
+# CA4 : transaction d'un autre compte -> 404 et rien écrit (ignorance non effective sur l'autre compte).
+# Borne : 101 ids -> 400.
+# Dates : les anomalies sans periodId analysent le mois en cours jusqu'à aujourd'hui (le 2 et le 3 du mois courant).
+# Lancement : npx httpyac send --all http/ignorer-messages-a-traiter.http --var port=<port de l'API> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Utilisateur jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "ignorer-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Second utilisateur (autre compte)
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "ignorer-autre-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "ignorer-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Compte de l'autre utilisateur
+# @name otherAccount
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "name": "ignorer-autre-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Catégorie
+# @name cat
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Loisirs", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Données : historique (3 x -10 EUR il y a 2 mois), doublon D (sans catégorie), paire P (catégorie, -50 EUR : doublon ET écart)
+# @name data
+{{
+  const d = new Date();
+  exports.cur = d.toISOString().slice(0, 7);
+  const old = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 2, 10));
+  exports.old = old.toISOString().slice(0, 10);
+}}
+POST {{baseUrl}}/{{account.id}}/transactions/bulk
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "date": "{{old}}", "description": "h1", "amount": "-1000", "categoryId": "{{cat.id}}" },
+  { "date": "{{old}}", "description": "h2", "amount": "-1000", "categoryId": "{{cat.id}}" },
+  { "date": "{{old}}", "description": "h3", "amount": "-1000", "categoryId": "{{cat.id}}" },
+  { "date": "{{cur}}-01", "description": "d1", "amount": "-2000" },
+  { "date": "{{cur}}-01", "description": "d2", "amount": "-2000" },
+  { "date": "{{cur}}-02", "description": "p1", "amount": "-5000", "categoryId": "{{cat.id}}" },
+  { "date": "{{cur}}-02", "description": "p2", "amount": "-5000", "categoryId": "{{cat.id}}" }
+] }
+
+?? status == 201
+?? js response.parsedBody.length == 7
+{{
+  exports.dupIds = JSON.stringify([response.parsedBody[3].id, response.parsedBody[4].id]);
+  exports.pairIds = JSON.stringify([response.parsedBody[5].id, response.parsedBody[6].id]);
+  exports.d1 = response.parsedBody[3].id;
+}}
+
+### Avant : 2 doublons (D et P) et 2 écarts (p1, p2)
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.filter(a => a.type === 'duplicate').length == 2
+?? js response.parsedBody.filter(a => a.type === 'outlier').length == 2
+
+### CA4 : ids du compte A envoyés sur le compte de l'autre utilisateur -> 404
+POST {{baseUrl}}/{{otherAccount.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{dupIds}}, "type": "duplicate" }
+
+?? status == 404
+
+### CA4 : l'autre utilisateur n'a pas accès au compte A -> refusé, rien écrit
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{dupIds}}, "type": "duplicate" }
+
+?? status >= 400
+
+### CA4 : toujours 2 doublons chez A (rien n'a été écrit)
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.filter(a => a.type === 'duplicate').length == 2
+
+### Borne : 101 ids -> 400
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": [{{
+  Array.from({ length: 101 }, (_, i) => '"11111111-1111-4111-8111-' + String(i).padStart(12, '0') + '"').join(',')
+}}], "type": "duplicate" }
+
+?? status == 400
+
+### Un id inconnu mêlé à un id valide -> 404, rien écrit
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": ["{{d1}}", "11111111-1111-4111-8111-111111111111"], "type": "duplicate" }
+
+?? status == 404
+
+### CA1 : ignorer le doublon D
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{dupIds}}, "type": "duplicate" }
+
+?? status == 201
+
+### CA1 : idempotent (deuxième appel identique)
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{dupIds}}, "type": "duplicate" }
+
+?? status == 201
+
+### CA1 : le doublon D a disparu, celui de P reste
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.filter(a => a.type === 'duplicate').length == 1
+?? js response.parsedBody.flatMap(a => a.transactionIds).includes(JSON.parse(pairIds)[0])
+
+### CA3 : ignorer les écarts (outlier) de la paire P
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{pairIds}}, "type": "outlier" }
+
+?? status == 201
+
+### CA2 + CA3 : plus d'écart, mais le doublon de P reste (OUT n'écarte pas DUP)
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.filter(a => a.type === 'outlier').length == 0
+?? js response.parsedBody.filter(a => a.type === 'duplicate').length == 1
+
+### Ignorer le doublon de P
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": {{pairIds}}, "type": "duplicate" }
+
+?? status == 201
+
+### CA1 : plus aucune anomalie
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 0

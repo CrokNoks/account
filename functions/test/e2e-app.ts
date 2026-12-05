@@ -13,6 +13,7 @@ import { RecurringTransactionRepository } from '../src/recurring/domain/recurrin
 import { TagRepository } from '../src/tags/domain/tag.repository.interface';
 import { TransactionRepository } from '../src/transactions/domain/transaction.repository.interface';
 import { SmartRuleRepository } from '../src/smart-rules/domain/smart-rule.repository.interface';
+import { IgnoredAnomalyRepository } from '../src/reporting/domain/ignored-anomaly.repository.interface';
 import { globalPipes } from '../src/shared/infrastructure/route-id.pipe';
 import { globalFilters } from '../src/shared/infrastructure/validation-log.filter';
 
@@ -75,6 +76,7 @@ export const REPOSITORIES = {
   tags: TagRepository,
   transactions: TransactionRepository,
   smartRules: SmartRuleRepository,
+  ignoredAnomalies: IgnoredAnomalyRepository,
 } as const;
 
 export type Mocks = Record<keyof typeof REPOSITORIES, Mocked>;

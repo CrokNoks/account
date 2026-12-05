@@ -21,6 +21,9 @@ import { GetSpendingPaceUseCase } from './application/get-spending-pace.use-case
 import { GetPeriodProjectionUseCase } from './application/get-period-projection.use-case';
 import { SimulatePeriodForecastUseCase } from './application/simulate-period-forecast.use-case';
 import { AccountReferencesModule } from '../shared/account-references.module';
+import { IgnoredAnomalyRepository } from './domain/ignored-anomaly.repository.interface';
+import { SupabaseIgnoredAnomalyRepository } from './infrastructure/supabase-ignored-anomaly.repository';
+import { SupabaseModule } from '../supabase/supabase.module';
 import { ReportingController } from './infrastructure/reporting.controller';
 
 @Module({
@@ -33,9 +36,14 @@ import { ReportingController } from './infrastructure/reporting.controller';
     RecurringModule,
     TagsModule,
     AccountReferencesModule,
+    SupabaseModule,
   ],
   controllers: [ReportingController],
   providers: [
+    {
+      provide: IgnoredAnomalyRepository,
+      useClass: SupabaseIgnoredAnomalyRepository,
+    },
     GetPeriodStatsUseCase,
     GetBudgetBreakdownUseCase,
     GetEvolutionUseCase,

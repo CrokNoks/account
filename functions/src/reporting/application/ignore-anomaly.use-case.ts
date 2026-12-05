@@ -1,50 +1,48 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
-import { Transaction } from '../../transactions/domain/transaction.entity';
+import { IgnoredAnomalyRepository } from '../domain/ignored-anomaly.repository.interface';
+import { anomalyKey, AnomalyType } from '../domain/anomaly-keys';
 
 @Injectable()
 export class IgnoreAnomalyUseCase {
-  constructor(private readonly transactionRepository: TransactionRepository) {}
+  private readonly logger = new Logger(IgnoreAnomalyUseCase.name);
+
+  constructor(
+    private readonly transactionRepository: TransactionRepository,
+    private readonly ignoredAnomalyRepository: IgnoredAnomalyRepository,
+  ) {}
 
   async execute(
     accountId: string,
     transactionIds: string[],
-    type: string,
+    type: AnomalyType,
   ): Promise<void> {
+    const ids = [...new Set(transactionIds)];
+
     // Tout est vérifié avant la première écriture : 404 identique pour une
     // transaction inconnue et pour celle d'un autre compte.
-    const transactions: Transaction[] = [];
-    for (const id of transactionIds) {
-      transactions.push(
-        ensureBelongsToAccount(
-          await this.transactionRepository.findById(id),
-          accountId,
-          'Transaction',
-        ),
+    for (const id of ids) {
+      ensureBelongsToAccount(
+        await this.transactionRepository.findById(id),
+        accountId,
+        'Transaction',
       );
     }
 
-    const updatedTransactions = transactions.map((tx) => {
-      const metadata = (tx.metadata as Record<string, any>) || {};
-      const ignoredAnomalies = new Set<string>(
-        (metadata.ignoredAnomalies as string[]) || [],
-      );
-      ignoredAnomalies.add(type);
+    // Une seule écriture atomique : toutes les clés, ou aucune.
+    await this.ignoredAnomalyRepository.addKeys(
+      accountId,
+      ids.map((id) => anomalyKey(type, id)),
+    );
 
-      return new Transaction({
-        ...tx,
-        metadata: {
-          ...metadata,
-          ignoredAnomalies: Array.from(ignoredAnomalies),
-        },
-        updatedAt: new Date(),
-      });
-    });
-
-    // Une seule écriture atomique : toutes les transactions sont marquées, ou aucune.
-    if (updatedTransactions.length > 0) {
-      await this.transactionRepository.updateMany(updatedTransactions);
-    }
+    this.logger.log(
+      JSON.stringify({
+        event: 'anomaly_ignored',
+        type,
+        accountId,
+        count: ids.length,
+      }),
+    );
   }
 }

@@ -81,6 +81,7 @@ import { parseCents } from '../../shared/domain/cents';
 import {
   IsArray,
   ValidateNested,
+  ArrayMaxSize,
   IsString,
   IsIn,
   IsInt,
@@ -176,8 +177,9 @@ export class CashflowQueryDto {
 
 export class IgnoreAnomalyDto {
   @IsArray()
+  @ArrayMaxSize(100)
   @IsUUID(undefined, { each: true })
-  @ApiProperty()
+  @ApiProperty({ maxItems: 100 })
   transactionIds: string[];
 
   @IsString()

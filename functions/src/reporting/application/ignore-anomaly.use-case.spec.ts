@@ -1,197 +1,85 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { IgnoreAnomalyUseCase } from './ignore-anomaly.use-case';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { NotFoundError } from '../../shared/domain/errors';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 
+const tx = (id: string, accountId = 'acc-1') =>
+  Transaction.create({
+    id,
+    accountId,
+    categoryId: 'cat-1',
+    date: new Date(),
+    description: 'Desc',
+    amount: BigInt(-1000),
+    reconciled: false,
+    pending: false,
+  });
+
 describe('IgnoreAnomalyUseCase', () => {
   let useCase: IgnoreAnomalyUseCase;
-  let transactionRepository: jest.Mocked<TransactionRepository>;
+  const transactions = { findById: jest.fn(), updateMany: jest.fn() };
+  const ignored = { addKeys: jest.fn(), findKeysByAccount: jest.fn() };
 
-  const mockTransactionRepository = {
-    findById: jest.fn(),
-    updateMany: jest.fn(),
-    save: jest.fn(),
-  };
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        IgnoreAnomalyUseCase,
-        {
-          provide: TransactionRepository,
-          useValue: mockTransactionRepository,
-        },
-      ],
-    }).compile();
-
-    useCase = module.get<IgnoreAnomalyUseCase>(IgnoreAnomalyUseCase);
-    transactionRepository = module.get(TransactionRepository);
+  beforeEach(() => {
+    jest.resetAllMocks();
+    useCase = new IgnoreAnomalyUseCase(
+      transactions as unknown as TransactionRepository,
+      ignored,
+    );
+    transactions.findById.mockImplementation((id: string) =>
+      Promise.resolve(tx(id)),
+    );
   });
 
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
+  it('records one key per transaction in a single write, without touching transactions', async () => {
+    await useCase.execute('acc-1', ['A', 'B'], 'duplicate');
 
-  it('should add anomaly type to transaction metadata', async () => {
-    const accountId = 'acc-1';
-    const transactionId = 'tx-1';
-    const anomalyType = 'outlier';
-
-    const existingTx = Transaction.create({
-      id: transactionId,
-      accountId,
-      categoryId: 'cat-1',
-      date: new Date(),
-      description: 'Big expense',
-      amount: BigInt(-100000),
-      reconciled: false,
-      pending: false,
-      metadata: { original: 'data' },
-    });
-
-    transactionRepository.findById.mockResolvedValue(existingTx);
-
-    await useCase.execute(accountId, [transactionId], anomalyType);
-
-    expect(transactionRepository.updateMany).toHaveBeenCalledTimes(1);
-    expect(transactionRepository.updateMany).toHaveBeenCalledWith([
-      expect.objectContaining({
-        id: transactionId,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        metadata: expect.objectContaining({
-          original: 'data',
-          ignoredAnomalies: [anomalyType],
-        }),
-      }),
+    expect(ignored.addKeys).toHaveBeenCalledTimes(1);
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
+      'DUP-TRS-A',
+      'DUP-TRS-B',
     ]);
-    expect(transactionRepository.save).not.toHaveBeenCalled();
+    expect(transactions.updateMany).not.toHaveBeenCalled();
   });
 
-  it('keeps the due date of a recurring transaction (metadata.dueDate)', async () => {
-    transactionRepository.findById.mockResolvedValue(
-      Transaction.create({
-        id: 'tx-1',
-        accountId: 'acc-1',
-        categoryId: 'cat-1',
-        date: new Date('2026-12-01'),
-        description: 'Loyer',
-        amount: BigInt(-50000),
-        reconciled: false,
-        pending: false,
-        metadata: { source: 'recurring', dueDate: '2026-11-30' },
-      }),
+  it('uses the outlier code for an outlier', async () => {
+    await useCase.execute('acc-1', ['A'], 'outlier');
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', ['OUT-TRS-A']);
+  });
+
+  it('writes one key per unique id', async () => {
+    await useCase.execute('acc-1', ['A', 'A', 'B'], 'duplicate');
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
+      'DUP-TRS-A',
+      'DUP-TRS-B',
+    ]);
+  });
+
+  it('refuses (404) the whole request when one transaction is of another account, without any write', async () => {
+    transactions.findById.mockImplementation((id: string) =>
+      Promise.resolve(tx(id, id === 'B' ? 'other-acc' : 'acc-1')),
     );
-
-    await useCase.execute('acc-1', ['tx-1'], 'outlier');
-
-    const [[written]] = transactionRepository.updateMany.mock.calls as [
-      Transaction[],
-    ][];
-    expect(written[0].metadata).toEqual({
-      source: 'recurring',
-      dueDate: '2026-11-30',
-      ignoredAnomalies: ['outlier'],
-    });
-  });
-
-  it('refuses (404) a transaction of another account, without any write', async () => {
-    const accountId = 'acc-1';
-    const transactionId = 'tx-1';
-
-    const existingTx = Transaction.create({
-      id: transactionId,
-      accountId: 'other-acc',
-      categoryId: 'cat-1',
-      date: new Date(),
-      description: 'Big expense',
-      amount: BigInt(-100000),
-      reconciled: false,
-      pending: false,
-    });
-
-    transactionRepository.findById.mockResolvedValue(existingTx);
-
     await expect(
-      useCase.execute(accountId, [transactionId], 'outlier'),
+      useCase.execute('acc-1', ['A', 'B'], 'duplicate'),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(transactionRepository.updateMany).not.toHaveBeenCalled();
-    expect(transactionRepository.save).not.toHaveBeenCalled();
+    expect(ignored.addKeys).not.toHaveBeenCalled();
   });
 
-  it('refuses the whole request when one id is unknown, before writing the valid ones', async () => {
-    transactionRepository.findById.mockImplementation((id) =>
-      Promise.resolve(
-        id === 'tx-1'
-          ? Transaction.create({
-              id,
-              accountId: 'acc-1',
-              categoryId: 'cat-1',
-              date: new Date(),
-              description: 'Desc',
-              amount: BigInt(-1000),
-              reconciled: false,
-              pending: false,
-            })
-          : null,
-      ),
+  it('refuses (404) an unknown id, same answer, without any write', async () => {
+    transactions.findById.mockImplementation((id: string) =>
+      Promise.resolve(id === 'A' ? tx('A') : null),
     );
-
     await expect(
-      useCase.execute('acc-1', ['tx-1', 'ghost'], 'outlier'),
+      useCase.execute('acc-1', ['A', 'ghost'], 'outlier'),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(transactionRepository.updateMany).not.toHaveBeenCalled();
-    expect(transactionRepository.save).not.toHaveBeenCalled();
+    expect(ignored.addKeys).not.toHaveBeenCalled();
   });
 
-  it('should handle multiple transactions', async () => {
-    const accountId = 'acc-1';
-    const txIds = ['tx-1', 'tx-2'];
-
-    transactionRepository.findById.mockImplementation((id) =>
-      Promise.resolve(
-        Transaction.create({
-          id,
-          accountId,
-          categoryId: 'cat-1',
-          date: new Date(),
-          description: 'Desc',
-          amount: BigInt(-1000),
-          reconciled: false,
-          pending: false,
-        }),
-      ),
-    );
-
-    await useCase.execute(accountId, txIds, 'duplicate');
-
-    expect(transactionRepository.updateMany).toHaveBeenCalledTimes(1);
-    expect(
-      transactionRepository.updateMany.mock.calls[0][0].map((t) => t.id),
-    ).toEqual(txIds);
-    expect(transactionRepository.save).not.toHaveBeenCalled();
-  });
-
-  it('propagates the error of the atomic call, nothing is saved separately', async () => {
-    transactionRepository.findById.mockImplementation((id) =>
-      Promise.resolve(
-        Transaction.create({
-          id,
-          accountId: 'acc-1',
-          categoryId: null,
-          date: new Date(),
-          description: 'Desc',
-          amount: BigInt(-1000),
-          reconciled: false,
-          pending: false,
-        }),
-      ),
-    );
-    transactionRepository.updateMany.mockRejectedValue(new Error('db down'));
-
+  it('propagates a write error', async () => {
+    ignored.addKeys.mockRejectedValue(new Error('db down'));
     await expect(
-      useCase.execute('acc-1', ['tx-1', 'tx-2'], 'duplicate'),
+      useCase.execute('acc-1', ['A', 'B'], 'duplicate'),
     ).rejects.toThrow('db down');
-    expect(transactionRepository.save).not.toHaveBeenCalled();
+    expect(transactions.updateMany).not.toHaveBeenCalled();
   });
 });
