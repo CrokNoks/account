@@ -18,6 +18,18 @@ const t = (
   ...extra,
 });
 const rec = (id: string) => ({ metadata: { recurringId: id } });
+const recurring = (
+  id: string,
+  categoryId: string | null,
+  amount: number,
+  dayOfMonth: number,
+) => ({
+  id,
+  categoryId,
+  description: `rec ${id}`,
+  amount: BigInt(amount),
+  dayOfMonth,
+});
 
 // Jeu de la conception : S = 2026-11-01, E = 2026-11-30, aujourd'hui = 2026-11-05 (n = 4).
 const open = () => [t('2026-11-03', -2000, 'A'), t('2026-11-05', -3000, 'B')];
@@ -44,6 +56,7 @@ const base = (
   startNonPending: BigInt(100000),
   transactions: over.open ?? open(),
   recurringCategoryIds: over.recurringCategoryIds ?? new Set<string>(),
+  recurrings: over.recurrings ?? [],
   previous: {
     start: d(over.prevStart ?? '2026-10-01'),
     end: d(over.prevEnd ?? '2026-10-31'),
@@ -313,6 +326,80 @@ describe('buildPeriodProjection', () => {
         }),
       );
       expect(p.finalBalance).toBe(BigInt(72500));
+    });
+  });
+  describe('récurrentes actives du compte non réglées dans la période ouverte', () => {
+    const R1 = recurring('R1', 'B', -2500, 21);
+    const R2 = recurring('R2', 'C', -1500, 20);
+
+    it('21 nouvelle récurrente jamais saisie : comptée à sa date', () => {
+      const p = buildPeriodProjection(
+        base({ recurrings: [R2], recurringCategoryIds: new Set(['C']) }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80000));
+      expect(proj(p, 18)).toBe('84000');
+      expect(proj(p, 19)).toBe('82500');
+      expect(cat(p)).toContainEqual(['C', -1500]);
+    });
+
+    it('22 même récurrente avec pending liée : comptée une seule fois', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [R2],
+          recurringCategoryIds: new Set(['C']),
+          open: [
+            ...open(),
+            t('2026-11-20', -1500, 'C', {
+              pending: true,
+              metadata: { recurringId: 'R2', dueDate: '2026-11-20' },
+            }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80000));
+    });
+
+    it('23 saisie manuelle équivalente (même catégorie, même signe, <= 7 j) : pas de doublon', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [R2],
+          recurringCategoryIds: new Set(['C']),
+          open: [...open(), t('2026-11-26', -1700, 'C', { pending: true })],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(79800));
+    });
+
+    it('24 présente dans la précédente, catégorie rejouée : pas comptée en plus', () => {
+      const p = buildPeriodProjection(
+        base({ recurrings: [R1], recurringCategoryIds: new Set(['B']) }),
+      );
+      expect(p.finalBalance).toBe(BigInt(81500));
+    });
+
+    it('25 présente dans la précédente, catégorie noReplay, non saisie : comptée', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [R1],
+          recurringCategoryIds: new Set(['B']),
+          open: [...open(), t('2026-11-29', -800, 'B', { pending: true })],
+        }),
+      );
+      // A rejouée -7000 ; B : R1 -2500 à sa date + saisie -800, pas de rejeu de B
+      expect(p.finalBalance).toBe(BigInt(84700));
+    });
+
+    it('26 occurrence aujourd’hui ou après lastDay : non comptée', () => {
+      const p = buildPeriodProjection(
+        base({
+          end: d('2026-11-20'),
+          recurrings: [
+            recurring('R4', 'C', -100, 5),
+            recurring('R5', 'C', -200, 25),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(84000));
     });
   });
 });

@@ -167,6 +167,29 @@ describe('GetPeriodProjectionUseCase', () => {
     ]);
   });
 
+  it('récurrente jamais générée ni saisie : comptée à sa date, une seule fois avec une saisie équivalente', async () => {
+    recurrings.findAllByAccount.mockResolvedValue([
+      RecurringTransaction.create({
+        accountId: 'acc-1',
+        categoryId: 'C',
+        description: 'Abonnement',
+        amount: BigInt(-1500),
+        dayOfMonth: 20,
+      }),
+    ]);
+    const r = await useCase.execute('acc-1', 'nov', today);
+    if (r.status !== 'ok') throw new Error('attendu ok');
+    expect(r.finalBalance).toBe('82500');
+    expect(r.byCategory).toContainEqual({ categoryId: 'C', amount: '-1500' });
+
+    txByStart['2026-11-01'].push(
+      tx(-1500, 'C', '2026-11-22', { pending: true }),
+    );
+    const again = await useCase.execute('acc-1', 'nov', today);
+    if (again.status !== 'ok') throw new Error('attendu ok');
+    expect(again.finalBalance).toBe('82500');
+  });
+
   it('catégorie sans récurrente : rejeu et saisie cumulés', async () => {
     txByStart['2026-11-01'].push(
       tx(-9000, 'A', '2026-11-12', { pending: true }),

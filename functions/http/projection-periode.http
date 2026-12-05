@@ -20,6 +20,13 @@
   exports.dm9 = exports.day(-9);
   exports.dm5 = exports.day(-5);
   exports.dp5 = exports.day(5);
+  exports.dp8 = exports.day(8);
+  exports.dp12 = exports.day(12);
+  // Jour du mois d'une échéance (plafonné à 28 : dayOfMonth accepté sur tous les mois).
+  exports.dom = (offset) => Math.min(28, Number(exports.day(offset).slice(8)));
+  exports.dom5 = exports.dom(5);
+  exports.dom8 = exports.dom(8);
+  exports.dom12 = exports.dom(12);
   exports.dp19 = exports.day(19);
   exports.dp30 = exports.day(30);
 }}
@@ -99,7 +106,7 @@ POST {{api}}/{{acc.id}}/recurring
 Authorization: Bearer {{alice.access_token}}
 Content-Type: application/json
 
-{ "categoryId": "{{catLoan.id}}", "description": "Pret", "amount": "-1000", "dayOfMonth": 15 }
+{ "categoryId": "{{catLoan.id}}", "description": "Pret", "amount": "-1000", "dayOfMonth": {{dom5}} }
 
 ?? status == 201
 
@@ -211,6 +218,73 @@ Authorization: Bearer {{alice.access_token}}
 
 ?? status == 200
 ?? js (response.parsedBody.points.length == 30) == true
+
+### Récurrente créée après la bascule : catégorie C et récurrente de -2000 à J+8, absente de la précédente, non saisie
+# @name catC
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "C", "color": "#559922", "type": "expense" }
+
+?? status == 201
+
+### Récurrente de C (aucune transaction, ni dans la précédente ni dans l'ouverte)
+POST {{api}}/{{acc.id}}/recurring
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catC.id}}", "description": "Abo neuf", "amount": "-2000", "dayOfMonth": {{dom8}} }
+
+?? status == 201
+
+### Occurrence non saisie : comptée à sa date (251800 - 2000 = 249800)
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.finalBalance == "249800") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catC.id).amount == "-2000") == true
+?? js (response.parsedBody.upcomingToday == "275500") == true
+
+### Même récurrente avec saisie manuelle équivalente : catégorie D, récurrente -3000 à J+12 et saisie pending du même montant (sans recurringId)
+# @name catD
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "D", "color": "#995522", "type": "expense" }
+
+?? status == 201
+
+###
+POST {{api}}/{{acc.id}}/recurring
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catD.id}}", "description": "Abo saisi", "amount": "-3000", "dayOfMonth": {{dom12}} }
+
+?? status == 201
+
+###
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catD.id}}", "date": "{{dp12}}", "description": "Abo saisi a la main", "amount": "-3000", "pending": true }
+] }
+
+?? status == 201
+
+### Comptée une seule fois (249800 - 3000 = 246800, pas 243800)
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.finalBalance == "246800") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catD.id).amount == "-3000") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catC.id).amount == "-2000") == true
 
 ### Bob (connecté, pas membre) : 404
 GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection

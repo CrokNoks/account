@@ -126,6 +126,13 @@ export class GetPeriodProjectionUseCase {
       recurringCategoryIds: new Set(
         recurrings.flatMap((r) => (r.categoryId ? [r.categoryId] : [])),
       ),
+      recurrings: recurrings.map((r) => ({
+        id: r.id,
+        categoryId: r.categoryId,
+        description: r.description,
+        amount: r.amount,
+        dayOfMonth: r.dayOfMonth,
+      })),
       previous: {
         start: previousPeriod.startDate,
         end: previousPeriod.endDate,

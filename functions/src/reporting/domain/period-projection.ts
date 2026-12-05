@@ -1,3 +1,12 @@
+import { addDaysDateOnly } from '../../shared/domain/date-only';
+import { EQUIVALENT_DAYS } from '../../shared/domain/recurring-equivalence';
+import { recurringOccurrences } from '../../shared/domain/recurring-day';
+import {
+  readDueDate,
+  readRecurringId,
+} from '../../shared/domain/recurring-due-date';
+import { occurrenceKey, settleOccurrences } from './recurring-already-paid';
+
 /**
  * Projection de fin de période (spec projection-periode). Fonction pure : aucune
  * lecture de base, aucun `Date.now`. Montants en centimes entiers (`bigint`).
@@ -8,6 +17,10 @@
  * (pending non récurrentes, pending récurrentes absentes de la précédente,
  * non pending datées après aujourd'hui). Exception : une catégorie à récurrente
  * avec une saisie retenue n'est pas rejouée et compte toutes ses saisies pending.
+ * Enfin, chaque occurrence d'une récurrente du compte datée après aujourd'hui
+ * (jusqu'à lastDay) est comptée à sa date si aucune transaction de la période
+ * ouverte ne la règle (`settleOccurrences`) et si sa récurrente est absente de
+ * la précédente ou sa catégorie sans rejeu.
  */
 
 export interface ProjectionTransaction {
@@ -15,7 +28,18 @@ export interface ProjectionTransaction {
   amount: bigint;
   categoryId: string | null;
   pending: boolean;
-  metadata?: { recurringId?: string };
+  metadata?: unknown;
+  /** Pour reconnaître les échéances réglées ; à défaut, un identifiant d'ordre. */
+  id?: string;
+  description?: string;
+}
+
+export interface ProjectionRecurring {
+  id: string;
+  categoryId: string | null;
+  description: string;
+  amount: bigint;
+  dayOfMonth: number;
 }
 
 export interface PeriodProjectionInput {
@@ -29,6 +53,8 @@ export interface PeriodProjectionInput {
   transactions: ProjectionTransaction[];
   /** Catégories ayant au moins une récurrente configurée sur le compte. */
   recurringCategoryIds: ReadonlySet<string>;
+  /** Récurrentes du compte (une récurrente supprimée n'existe plus : pas d'état « arrêtée »). */
+  recurrings: ProjectionRecurring[];
   previous: {
     start: Date;
     end: Date;
@@ -103,7 +129,8 @@ export function buildPeriodProjection(
   for (const x of previous.transactions) {
     if (x.date > previous.end) continue;
     const k = dayIndex(previous.start, x.date);
-    if (x.metadata?.recurringId) previousRecurring.add(x.metadata.recurringId);
+    const prid = readRecurringId(x.metadata);
+    if (prid) previousRecurring.add(prid);
     if (!x.pending) addTo(previousFlows, k, x.amount);
     if (k > n && k <= lastDay) replay.push({ day: k, t: x });
   }
@@ -142,7 +169,7 @@ export function buildPeriodProjection(
       project(r.day, r.t);
     }
     for (const x of input.transactions) {
-      const rid = x.metadata?.recurringId;
+      const rid = readRecurringId(x.metadata);
       const kept = x.pending
         ? !(rid && previousRecurring.has(rid)) ||
           (x.categoryId !== null && noReplay.has(x.categoryId))
@@ -150,6 +177,46 @@ export function buildPeriodProjection(
       if (!kept) continue;
       const day = Math.min(Math.max(dayIndex(start, x.date), n + 1), lastDay);
       project(day, x);
+    }
+
+    // Récurrentes du compte non réglées dans la période ouverte. Occurrences lues
+    // avec la marge d'équivalence de chaque côté (une transaction ne règle qu'une
+    // occurrence, même voisine), puis bornées à ]aujourd'hui, lastDay].
+    const occurrences = input.recurrings.flatMap((r) =>
+      recurringOccurrences(
+        r.dayOfMonth,
+        addDaysDateOnly(start, -EQUIVALENT_DAYS),
+        addDaysDateOnly(end, EQUIVALENT_DAYS),
+      ).map((date) => ({
+        recurringId: r.id,
+        categoryId: r.categoryId,
+        description: r.description,
+        amount: r.amount,
+        date,
+      })),
+    );
+    const settled = settleOccurrences(
+      occurrences,
+      input.transactions.map((x, i) => ({
+        id: x.id ?? `tx-${i}`,
+        date: x.date,
+        categoryId: x.categoryId,
+        description: x.description ?? '',
+        amount: x.amount,
+        recurringId: readRecurringId(x.metadata),
+        dueDate: readDueDate(x.metadata),
+      })),
+      new Set(input.recurrings.map((r) => r.id)),
+    );
+    for (const o of occurrences) {
+      const day = dayIndex(start, o.date);
+      if (day <= n || day > lastDay || o.date <= today) continue;
+      if (settled.has(occurrenceKey(o.recurringId, o.date))) continue;
+      const replayed =
+        previousRecurring.has(o.recurringId) &&
+        !(o.categoryId !== null && noReplay.has(o.categoryId));
+      if (replayed) continue;
+      project(day, { ...o, pending: true });
     }
   }
 
