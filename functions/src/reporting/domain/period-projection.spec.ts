@@ -1,0 +1,255 @@
+import {
+  buildPeriodProjection,
+  PeriodProjectionInput,
+  ProjectionTransaction,
+} from './period-projection';
+
+const d = (s: string) => new Date(s);
+const t = (
+  date: string,
+  amount: number,
+  categoryId: string | null,
+  extra: Partial<ProjectionTransaction> = {},
+): ProjectionTransaction => ({
+  date: d(date),
+  amount: BigInt(amount),
+  categoryId,
+  pending: false,
+  ...extra,
+});
+const rec = (id: string) => ({ metadata: { recurringId: id } });
+
+// Jeu de la conception : S = 2026-11-01, E = 2026-11-30, aujourd'hui = 2026-11-05 (n = 4).
+const open = () => [t('2026-11-03', -2000, 'A'), t('2026-11-05', -3000, 'B')];
+const prevTx = (): ProjectionTransaction[] => [
+  t('2026-10-01', 200000, 'Rev'),
+  t('2026-10-03', -5000, 'A'),
+  t('2026-10-05', -1000, 'A'),
+  t('2026-10-07', -4000, 'B'),
+  t('2026-10-11', -7000, 'A'),
+  t('2026-10-21', -2500, 'B', { pending: true, ...rec('R1') }),
+  t('2026-10-31', -1500, 'A'),
+];
+const base = (
+  over: Partial<PeriodProjectionInput> & {
+    open?: ProjectionTransaction[];
+    prev?: ProjectionTransaction[];
+    prevEnd?: string;
+    prevStart?: string;
+  } = {},
+): PeriodProjectionInput => ({
+  start: d(over.start ? over.start.toISOString() : '2026-11-01'),
+  end: over.end ?? d('2026-11-30'),
+  today: over.today ?? d('2026-11-05'),
+  startNonPending: BigInt(100000),
+  transactions: over.open ?? open(),
+  previous: {
+    start: d(over.prevStart ?? '2026-10-01'),
+    end: d(over.prevEnd ?? '2026-10-31'),
+    startNonPending: BigInt(80000),
+    transactions: over.prev ?? prevTx(),
+  },
+});
+const proj = (p: ReturnType<typeof buildPeriodProjection>, day: number) =>
+  p.points[day].projected?.toString() ?? null;
+const cat = (p: ReturnType<typeof buildPeriodProjection>) =>
+  p.byCategory.map((c) => [c.categoryId, Number(c.amount)]);
+
+describe('buildPeriodProjection', () => {
+  it('1 base : rejeu après J+n, pending de la précédente comptée, borne lastDay', () => {
+    const p = buildPeriodProjection(base());
+    expect(p.todayDay).toBe(4);
+    expect(p.lastDay).toBe(29);
+    expect(p.upcomingToday).toBe(BigInt(95000));
+    expect([0, 1, 2, 3, 4].map((j) => p.points[j].actual?.toString())).toEqual([
+      '100000',
+      '100000',
+      '98000',
+      '98000',
+      '95000',
+    ]);
+    expect(p.points[5].actual).toBeNull();
+    expect([4, 5, 6, 10, 20, 29].map((j) => proj(p, j))).toEqual([
+      '95000',
+      '95000',
+      '91000',
+      '84000',
+      '81500',
+      '81500',
+    ]);
+    expect(proj(p, 3)).toBeNull();
+    expect(p.finalBalance).toBe(BigInt(81500));
+    expect(cat(p)).toEqual([
+      ['A', -7000],
+      ['B', -6500],
+    ]);
+    // courbe précédente : vrais soldes, pending exclue
+    expect(
+      [0, 2, 4, 6, 10, 20, 30].map((j) => p.points[j].previous?.toString()),
+    ).toEqual([
+      '280000',
+      '275000',
+      '274000',
+      '270000',
+      '263000',
+      '263000',
+      '261500',
+    ]);
+    expect(p.points).toHaveLength(31);
+    expect(p.points[30].projected).toBeNull();
+    expect(p.points[5].date).toBe('2026-11-06');
+  });
+
+  it('2 pending non récurrente comptée à sa date', () => {
+    const p = buildPeriodProjection(
+      base({
+        open: [...open(), t('2026-11-12', -9000, 'A', { pending: true })],
+      }),
+    );
+    expect(proj(p, 10)).toBe('84000');
+    expect(proj(p, 11)).toBe('75000');
+    expect(p.finalBalance).toBe(BigInt(72500));
+  });
+
+  it('3 pending récurrente déjà dans la précédente : exclue', () => {
+    const p = buildPeriodProjection(
+      base({
+        open: [
+          ...open(),
+          t('2026-11-21', -2500, 'B', { pending: true, ...rec('R1') }),
+        ],
+      }),
+    );
+    expect(p.finalBalance).toBe(BigInt(81500));
+  });
+
+  it('4 pending récurrente absente de la précédente : comptée', () => {
+    const p = buildPeriodProjection(
+      base({
+        open: [
+          ...open(),
+          t('2026-11-25', -1200, 'C', { pending: true, ...rec('R2') }),
+        ],
+      }),
+    );
+    expect(p.finalBalance).toBe(BigInt(80300));
+  });
+
+  it('5 pending ancienne placée à n+1', () => {
+    const p = buildPeriodProjection(
+      base({
+        open: [...open(), t('2026-11-02', -800, 'A', { pending: true })],
+      }),
+    );
+    expect(proj(p, 4)).toBe('95000');
+    expect(proj(p, 5)).toBe('94200');
+    expect(p.finalBalance).toBe(BigInt(80700));
+  });
+
+  const short = () => prevTx().filter((x) => x.date <= d('2026-10-20'));
+
+  it('6 précédente plus courte : lastDay = durée', () => {
+    const p = buildPeriodProjection(
+      base({ prev: short(), prevEnd: '2026-10-20' }),
+    );
+    expect(p.lastDay).toBe(19);
+    expect(proj(p, 6)).toBe('91000');
+    expect(proj(p, 10)).toBe('84000');
+    expect(proj(p, 19)).toBe('84000');
+    expect(p.finalBalance).toBe(BigInt(84000));
+    expect(p.points).toHaveLength(20);
+    expect(p.points[19].previous).not.toBeNull();
+  });
+
+  it('7 retenue au-delà de l’horizon ramenée à lastDay', () => {
+    const p = buildPeriodProjection(
+      base({
+        prev: short(),
+        prevEnd: '2026-10-20',
+        open: [...open(), t('2026-11-25', -1200, 'C', { pending: true })],
+      }),
+    );
+    expect(proj(p, 18)).toBe('84000');
+    expect(proj(p, 19)).toBe('82800');
+    expect(p.finalBalance).toBe(BigInt(82800));
+  });
+
+  it('8 aujourd’hui au-delà de la durée : réel seul', () => {
+    const p = buildPeriodProjection(
+      base({ prev: short(), prevEnd: '2026-10-20', today: d('2026-11-22') }),
+    );
+    expect(p.todayDay).toBe(21);
+    expect(p.points.every((x) => x.projected === null)).toBe(true);
+    expect(p.upcomingToday).toBe(BigInt(95000));
+    expect(p.finalBalance).toBe(BigInt(95000));
+    expect(p.byCategory).toEqual([]);
+  });
+
+  it('9 période ouverte plus courte', () => {
+    const p = buildPeriodProjection(base({ end: d('2026-11-20') }));
+    expect(p.lastDay).toBe(19);
+    expect(p.finalBalance).toBe(BigInt(84000));
+  });
+
+  it('10 récurrente arrêtée rejouée', () => {
+    const p = buildPeriodProjection(
+      base({
+        prev: [...prevTx(), t('2026-10-16', -999, 'C', rec('R3'))],
+      }),
+    );
+    expect(p.finalBalance).toBe(BigInt(80501));
+    expect(cat(p)).toContainEqual(['C', -999]);
+  });
+
+  it('11 sans catégorie et revenus rejoués', () => {
+    const p = buildPeriodProjection(
+      base({ prev: [...prevTx(), t('2026-10-09', 1500, null)] }),
+    );
+    expect(p.finalBalance).toBe(BigInt(83000));
+    expect(cat(p)).toContainEqual([null, 1500]);
+  });
+
+  it('12 rien à rejouer : projeté plat', () => {
+    const p = buildPeriodProjection(
+      base({ prev: prevTx().filter((x) => x.date <= d('2026-10-05')) }),
+    );
+    expect(p.finalBalance).toBe(BigInt(95000));
+    expect(proj(p, 29)).toBe('95000');
+    expect(p.byCategory).toEqual([]);
+  });
+
+  it('13 non pending future comptée à sa date, absente du réel', () => {
+    const p = buildPeriodProjection(
+      base({ open: [...open(), t('2026-11-10', -500, 'A')] }),
+    );
+    expect(p.upcomingToday).toBe(BigInt(95000));
+    expect(proj(p, 8)).toBe('91000');
+    expect(proj(p, 9)).toBe('90500');
+    expect(p.finalBalance).toBe(BigInt(81000));
+  });
+
+  it('14 rejeu borné à la fin de la précédente', () => {
+    const p = buildPeriodProjection(
+      base({
+        prevStart: '2026-10-20',
+        prevEnd: '2026-11-03',
+        prev: [t('2026-10-25', -1000, 'A'), t('2026-11-04', -777, 'B')],
+      }),
+    );
+    expect(p.lastDay).toBe(14);
+    expect(p.finalBalance).toBe(BigInt(94000));
+  });
+
+  it('15 période commençant après aujourd’hui : n = 0', () => {
+    const p = buildPeriodProjection(
+      base({
+        start: d('2026-11-10'),
+        end: d('2026-12-09'),
+        today: d('2026-11-05'),
+        open: [],
+      }),
+    );
+    expect(p.todayDay).toBe(0);
+    expect(p.upcomingToday).toBe(BigInt(100000));
+  });
+});
