@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fr from '../../../../messages/fr.json';
@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   periods: [{ id: 'p1', startDate: '2026-11-01', endDate: '2026-11-30', isActive: true }] as unknown[],
   pending: [] as unknown[],
   pendingQuery: vi.fn(),
+  ignore: vi.fn(),
 }));
 
 vi.mock('@/features/accounts/model/use-account-store', () => ({
@@ -25,7 +26,7 @@ vi.mock('../api/use-reporting-stats', () => ({
 vi.mock('../api/use-anomalies', () => ({
   useAnomalies: () => state.status.target === 'anomalies' ? { isLoading: !!state.status.loading, isError: !!state.status.error, data: undefined } : { isLoading: false, isError: false, data: state.anomalies },
 }));
-vi.mock('../api/use-ignore-anomaly', () => ({ useIgnoreAnomaly: () => ({ mutate: vi.fn() }) }));
+vi.mock('../api/use-ignore-anomaly', () => ({ useIgnoreAnomaly: () => ({ mutate: state.ignore }) }));
 vi.mock('../api/use-budget-breakdown', () => ({
   useBudgetBreakdown: () => state.status.target === 'breakdown' ? { isLoading: !!state.status.loading, isError: !!state.status.error, data: undefined } : { isLoading: false, isError: false, data: state.breakdown },
 }));
@@ -65,6 +66,7 @@ describe('Bloc À traiter', () => {
     state.periods = [{ id: 'p1', startDate: '2026-11-01', endDate: '2026-11-30', isActive: true }];
     state.pending = [];
     state.pendingQuery.mockClear();
+    state.ignore.mockReset();
   });
 
   it('dit « tout est à jour » sans anomalie, CB à pointer ni dépassement', () => {
@@ -109,6 +111,30 @@ describe('Bloc À traiter', () => {
     expect(params.get('period')).toBe('all');
     expect(params.get('state')).toBeNull();
     expect(screen.queryByText('Tout est à jour')).toBeNull();
+  });
+
+  it('affiche « Tout est à jour » quand on ignore la dernière anomalie (seule ligne du bloc)', () => {
+    state.anomalies = [
+      { id: 'an-1', type: 'duplicate', severity: 'high', title: 'Doublon', description: 'Deux fois', transactionIds: ['t1', 't2'] },
+    ];
+    // Après succès, la liste des anomalies est rechargée sans l'anomalie ignorée.
+    state.ignore.mockImplementation((_vars, opts) => {
+      state.anomalies = [];
+      opts?.onSuccess?.();
+    });
+    const view = renderBlock();
+    expect(screen.queryByText('Tout est à jour')).toBeNull();
+
+    fireEvent.click(screen.getByTitle(fr.Reporting.anomalies.ignore));
+    view.rerender(
+      <NextIntlClientProvider locale="fr" messages={fr}>
+        <ToHandle />
+      </NextIntlClientProvider>,
+    );
+
+    expect(state.ignore).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Doublon')).toBeNull();
+    expect(screen.getByText('Tout est à jour')).toBeTruthy();
   });
 
   it.each(['stats', 'anomalies', 'breakdown'])(

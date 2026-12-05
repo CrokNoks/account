@@ -73,3 +73,16 @@ describe('AnomaliesWidget link', () => {
     expect(params.get('state')).toBeNull();
   });
 });
+
+describe('AnomaliesWidget croix d\'ignorance', () => {
+  it('est visible en permanence (pas seulement au survol), fait 44 px de haut sur mobile, et la ligne reste cliquable', () => {
+    renderWidget(true);
+
+    const cross = screen.getByTitle(fr.Reporting.anomalies.ignore);
+    expect(cross.className).not.toContain('opacity-0');
+    expect(cross.className).not.toContain('group-hover');
+    expect(cross.className).toMatch(/(^|\s)h-11(\s|$)/);
+    expect(cross.className).toMatch(/(^|\s)w-11(\s|$)/);
+    expect(screen.getByRole('link', { name: 'Doublon' })).toBeTruthy();
+  });
+});

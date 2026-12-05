@@ -93,7 +93,7 @@ export function AnomaliesWidget({ embedded = false }: { embedded?: boolean }) {
       {activeAnomalies.map((anomaly) => (
           <div 
             key={anomaly.id} 
-            className="flex items-start gap-3 p-3 rounded-lg bg-background border shadow-sm relative group"
+            className="flex items-start gap-3 p-3 rounded-lg bg-background border shadow-sm"
           >
             <div className={cn(
               "p-2 rounded-full mt-0.5",
@@ -101,7 +101,7 @@ export function AnomaliesWidget({ embedded = false }: { embedded?: boolean }) {
             )}>
               {getIcon(anomaly.type)}
             </div>
-            <div className="flex-1 min-w-0 pr-8">
+            <div className="flex-1 min-w-0">
               <h4 className="text-sm font-bold truncate">
                 {embedded ? (
                   <Link href={operationsHref({ ids: anomaly.transactionIds, allPeriods: true })} className="hover:underline">{anomaly.title}</Link>
@@ -116,11 +116,11 @@ export function AnomaliesWidget({ embedded = false }: { embedded?: boolean }) {
             <Button 
               variant="ghost" 
               size="icon-xs" 
-              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              className="shrink-0 -my-2 -mr-2 h-11 w-11 md:my-0 md:mr-0 md:h-8 md:w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               onClick={() => dismiss(anomaly)}
               title={t('ignore')}
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </Button>
           </div>
         ))}
