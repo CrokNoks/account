@@ -168,10 +168,42 @@ export function buildPeriodProjection(
       if (r.t.categoryId && noReplay.has(r.t.categoryId)) continue;
       project(r.day, r.t);
     }
+    const knownIds = new Set(input.recurrings.map((r) => r.id));
+    const toSettle = (x: ProjectionTransaction, i: number) => ({
+      id: x.id ?? `tx-${i}`,
+      date: x.date,
+      categoryId: x.categoryId,
+      description: x.description ?? '',
+      amount: x.amount,
+      recurringId: readRecurringId(x.metadata),
+      dueDate: readDueDate(x.metadata),
+    });
+    // Récurrente présente dans la précédente : lien recurringId, ou une de ses
+    // occurrences y est réglée (équivalence : transactions importées sans lien).
+    const previousPaid = new Set(previousRecurring);
+    const previousSettled = settleOccurrences(
+      input.recurrings.flatMap((r) =>
+        recurringOccurrences(
+          r.dayOfMonth,
+          addDaysDateOnly(previous.start, -EQUIVALENT_DAYS),
+          addDaysDateOnly(previous.end, EQUIVALENT_DAYS),
+        ).map((date) => ({
+          recurringId: r.id,
+          categoryId: r.categoryId,
+          description: r.description,
+          amount: r.amount,
+          date,
+        })),
+      ),
+      previous.transactions.filter((x) => x.date <= previous.end).map(toSettle),
+      knownIds,
+    );
+    for (const key of previousSettled.keys())
+      previousPaid.add(key.slice(0, key.lastIndexOf('|')));
     for (const x of input.transactions) {
       const rid = readRecurringId(x.metadata);
       const kept = x.pending
-        ? !(rid && previousRecurring.has(rid)) ||
+        ? !(rid && previousPaid.has(rid)) ||
           (x.categoryId !== null && noReplay.has(x.categoryId))
         : x.date > today;
       if (!kept) continue;
@@ -197,23 +229,15 @@ export function buildPeriodProjection(
     );
     const settled = settleOccurrences(
       occurrences,
-      input.transactions.map((x, i) => ({
-        id: x.id ?? `tx-${i}`,
-        date: x.date,
-        categoryId: x.categoryId,
-        description: x.description ?? '',
-        amount: x.amount,
-        recurringId: readRecurringId(x.metadata),
-        dueDate: readDueDate(x.metadata),
-      })),
-      new Set(input.recurrings.map((r) => r.id)),
+      input.transactions.map(toSettle),
+      knownIds,
     );
     for (const o of occurrences) {
       const day = dayIndex(start, o.date);
       if (day <= n || day > lastDay || o.date <= today) continue;
       if (settled.has(occurrenceKey(o.recurringId, o.date))) continue;
       const replayed =
-        previousRecurring.has(o.recurringId) &&
+        previousPaid.has(o.recurringId) &&
         !(o.categoryId !== null && noReplay.has(o.categoryId));
       if (replayed) continue;
       project(day, { ...o, pending: true });

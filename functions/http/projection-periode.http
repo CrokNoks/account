@@ -27,6 +27,7 @@
   exports.dom5 = exports.dom(5);
   exports.dom8 = exports.dom(8);
   exports.dom12 = exports.dom(12);
+  exports.domm20 = exports.dom(-20);
   exports.dp19 = exports.day(19);
   exports.dp30 = exports.day(30);
 }}
@@ -285,6 +286,95 @@ Authorization: Bearer {{alice.access_token}}
 ?? js (response.parsedBody.finalBalance == "246800") == true
 ?? js (response.parsedBody.byCategory.find(c => c.categoryId == catD.id).amount == "-3000") == true
 ?? js (response.parsedBody.byCategory.find(c => c.categoryId == catC.id).amount == "-2000") == true
+
+### Précédente réglée sans recurringId (import bancaire) : catégorie E, récurrente -4000 et sa transaction de la précédente (J-20, sans lien)
+# @name catE
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "E", "color": "#229955", "type": "expense" }
+
+?? status == 201
+
+###
+POST {{api}}/{{acc.id}}/recurring
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catE.id}}", "description": "Abo importe", "amount": "-4000", "dayOfMonth": {{domm20}} }
+
+?? status == 201
+
+###
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catE.id}}", "date": "{{dm20}}", "description": "Abo importe banque", "amount": "-4000" }
+] }
+
+?? status == 201
+
+### Comptée une seule fois, par le rejeu (246800 - 4000 = 242800, pas 238800)
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.finalBalance == "242800") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catE.id).amount == "-4000") == true
+
+### Idem avec une pending récurrente : récurrente de F, transaction de la précédente sans lien, pending liée rangée en catégorie G (sans récurrente)
+# @name catF
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "F", "color": "#225599", "type": "expense" }
+
+?? status == 201
+
+###
+# @name catG
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "G", "color": "#992255", "type": "expense" }
+
+?? status == 201
+
+###
+# @name recF
+POST {{api}}/{{acc.id}}/recurring
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catF.id}}", "description": "Abo F", "amount": "-2200", "dayOfMonth": {{dom5}} }
+
+?? status == 201
+
+###
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catF.id}}", "date": "{{dm25}}", "description": "Abo F banque", "amount": "-2200" },
+  { "categoryId": "{{catG.id}}", "date": "{{dp5}}", "description": "Abo F saisie", "amount": "-2200", "pending": true, "metadata": { "recurringId": "{{recF.id}}" } }
+] }
+
+?? status == 201
+
+### Comptée une seule fois, par le rejeu de F (242800 - 2200 = 240600, pas 238400) ; la pending de G est exclue
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.finalBalance == "240600") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catF.id).amount == "-2200") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catG.id) === undefined) == true
 
 ### Bob (connecté, pas membre) : 404
 GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection

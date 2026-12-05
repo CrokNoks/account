@@ -389,6 +389,39 @@ describe('buildPeriodProjection', () => {
       expect(p.finalBalance).toBe(BigInt(84700));
     });
 
+    it('27 présente dans la précédente sans recurringId (import bancaire) : pas comptée en double', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [R1],
+          recurringCategoryIds: new Set(['B']),
+          prev: [
+            ...prevTx().filter((x) => !x.pending),
+            t('2026-10-21', -2500, 'B'),
+          ],
+        }),
+      );
+      // rejeu de B : -4000 (10-07) et -2500 (10-21) ; R1 déjà réglée dans la précédente
+      expect(cat(p).find((c) => c[0] === 'B')).toEqual(['B', -6500]);
+    });
+
+    it('28 pending récurrente, précédente réglée sans recurringId : comptée une seule fois', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [R1],
+          open: [
+            ...open(),
+            t('2026-11-21', -2500, 'B', { pending: true, ...rec('R1') }),
+          ],
+          prev: [
+            ...prevTx().filter((x) => !x.pending),
+            t('2026-10-21', -2500, 'B'),
+          ],
+        }),
+      );
+      // rejeu de B : -4000 et -2500 ; la pending R1 déjà réglée dans la précédente est exclue
+      expect(cat(p).find((c) => c[0] === 'B')).toEqual(['B', -6500]);
+    });
+
     it('26 occurrence aujourd’hui ou après lastDay : non comptée', () => {
       const p = buildPeriodProjection(
         base({
