@@ -43,6 +43,7 @@ const base = (
   today: over.today ?? d('2026-11-05'),
   startNonPending: BigInt(100000),
   transactions: over.open ?? open(),
+  recurringCategoryIds: over.recurringCategoryIds ?? new Set<string>(),
   previous: {
     start: d(over.prevStart ?? '2026-10-01'),
     end: d(over.prevEnd ?? '2026-10-31'),
@@ -251,5 +252,67 @@ describe('buildPeriodProjection', () => {
     );
     expect(p.todayDay).toBe(0);
     expect(p.upcomingToday).toBe(BigInt(100000));
+  });
+
+  describe('catégorie à récurrente avec saisie dans la période ouverte', () => {
+    it('16 saisie manuelle pending : pas de rejeu de la catégorie', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['A']),
+          open: [...open(), t('2026-11-12', -9000, 'A', { pending: true })],
+        }),
+      );
+      // A rejouée (-7000) retirée ; B rejouée (-4000, -2500) conservée
+      expect(p.finalBalance).toBe(BigInt(79500));
+      expect(cat(p)).toEqual([
+        ['A', -9000],
+        ['B', -6500],
+      ]);
+    });
+
+    it('17 sans saisie : rejeu inchangé', () => {
+      const p = buildPeriodProjection(
+        base({ recurringCategoryIds: new Set(['A', 'B']) }),
+      );
+      expect(p.finalBalance).toBe(BigInt(81500));
+    });
+
+    it('18 pending récurrente + saisie manuelle : les deux comptées, pas de rejeu', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['B']),
+          open: [
+            ...open(),
+            t('2026-11-21', -2500, 'B', { pending: true, ...rec('R1') }),
+            t('2026-11-22', -800, 'B', { pending: true }),
+          ],
+        }),
+      );
+      // A rejouée -7000 ; B : -2500 - 800, rien rejoué
+      expect(p.finalBalance).toBe(BigInt(84700));
+    });
+
+    it('19 pending récurrente seule dans la catégorie : retenue, sans rejeu (R1 compté une fois)', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['B']),
+          open: [
+            ...open(),
+            t('2026-11-21', -2500, 'B', { pending: true, ...rec('R1') }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(85500));
+    });
+
+    it('20 catégorie sans récurrente : inchangé (rejeu + saisie)', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['Z']),
+          open: [...open(), t('2026-11-12', -9000, 'A', { pending: true })],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(72500));
+    });
   });
 });

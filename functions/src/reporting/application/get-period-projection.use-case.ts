@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AccountRepository } from '../../accounts/domain/account.repository.interface';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
+import { RecurringTransactionRepository } from '../../recurring/domain/recurring-transaction.repository.interface';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { Period } from '../../periods/domain/period.entity';
 import { NotFoundError } from '../../shared/domain/errors';
@@ -42,6 +43,7 @@ export class GetPeriodProjectionUseCase {
     private readonly periodRepository: PeriodRepository,
     private readonly transactionRepository: TransactionRepository,
     private readonly categoryRepository: CategoryRepository,
+    private readonly recurringRepository: RecurringTransactionRepository,
   ) {}
 
   async execute(
@@ -100,7 +102,7 @@ export class GetPeriodProjectionUseCase {
       return { status: 'no_end_date', previousPeriodId };
 
     // Départ et fenêtre de la précédente (fermée) : chargement borné à sa fin.
-    const [account, starts, loaded] = await Promise.all([
+    const [account, starts, loaded, recurrings] = await Promise.all([
       this.accountRepository.findById(accountId),
       this.transactionRepository.sumAmountsBeforeDateByBalance(
         accountId,
@@ -110,6 +112,7 @@ export class GetPeriodProjectionUseCase {
         startDate: previousPeriod.startDate,
         endDate: previousPeriod.endDate,
       }),
+      this.recurringRepository.findAllByAccount(accountId),
     ]);
     if (!account) throw new NotFoundError('Account or Period not found');
     const previousWindow = toWindowPeriod(previousPeriod, input.categories);
@@ -120,6 +123,9 @@ export class GetPeriodProjectionUseCase {
       today,
       startNonPending: input.startNonPending,
       transactions: input.periodTransactions,
+      recurringCategoryIds: new Set(
+        recurrings.flatMap((r) => (r.categoryId ? [r.categoryId] : [])),
+      ),
       previous: {
         start: previousPeriod.startDate,
         end: previousPeriod.endDate,

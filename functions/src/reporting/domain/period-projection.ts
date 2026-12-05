@@ -6,7 +6,8 @@
  * Projeté = « À venir » d'aujourd'hui + ce que la période précédente a fait
  * après son J+n (rejeu), + les transactions de la période ouverte retenues
  * (pending non récurrentes, pending récurrentes absentes de la précédente,
- * non pending datées après aujourd'hui).
+ * non pending datées après aujourd'hui). Exception : une catégorie à récurrente
+ * avec une saisie retenue n'est pas rejouée et compte toutes ses saisies pending.
  */
 
 export interface ProjectionTransaction {
@@ -26,6 +27,8 @@ export interface PeriodProjectionInput {
   startNonPending: bigint;
   /** Fenêtre de la période ouverte (`isInPeriodWindow`). */
   transactions: ProjectionTransaction[];
+  /** Catégories ayant au moins une récurrente configurée sur le compte. */
+  recurringCategoryIds: ReadonlySet<string>;
   previous: {
     start: Date;
     end: Date;
@@ -122,11 +125,27 @@ export function buildPeriodProjection(
     );
   };
   if (projecting) {
-    for (const r of replay) project(r.day, r.t);
+    // Catégorie à récurrente avec une saisie retenue (pending, ou non pending
+    // datée après aujourd'hui) : la saisie remplace le rejeu de la catégorie.
+    const entered = (x: ProjectionTransaction) => x.pending || x.date > today;
+    const noReplay = new Set<string>();
+    for (const x of input.transactions) {
+      if (
+        x.categoryId &&
+        input.recurringCategoryIds.has(x.categoryId) &&
+        entered(x)
+      )
+        noReplay.add(x.categoryId);
+    }
+    for (const r of replay) {
+      if (r.t.categoryId && noReplay.has(r.t.categoryId)) continue;
+      project(r.day, r.t);
+    }
     for (const x of input.transactions) {
       const rid = x.metadata?.recurringId;
       const kept = x.pending
-        ? !(rid && previousRecurring.has(rid))
+        ? !(rid && previousRecurring.has(rid)) ||
+          (x.categoryId !== null && noReplay.has(x.categoryId))
         : x.date > today;
       if (!kept) continue;
       const day = Math.min(Math.max(dayIndex(start, x.date), n + 1), lastDay);

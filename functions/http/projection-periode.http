@@ -84,6 +84,25 @@ Content-Type: application/json
 
 ?? status == 201
 
+### Catégorie Prêt (a une récurrente)
+# @name catLoan
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "Pret", "color": "#aa9922", "type": "expense" }
+
+?? status == 201
+
+### Récurrente du prêt (rend la catégorie « à récurrente »)
+POST {{api}}/{{acc.id}}/recurring
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoan.id}}", "description": "Pret", "amount": "-1000", "dayOfMonth": 15 }
+
+?? status == 201
+
 ### CA7 : une seule période (la première), aucune précédente
 # @name perFirst
 POST {{api}}/{{acc.id}}/periods
@@ -154,7 +173,19 @@ Content-Type: application/json
 
 ?? status == 201
 
-### CA1, CA2, CA4, CA5 : calcul au centime (départ 281500 = 100000 + précédente, réel 276500 ; rejeu -4000 -7000 -1500 ; Leclerc -9000 ; R1 exclue ; R2 -1200)
+### Prêt : -1000 dans la précédente (rejeu) ET saisi à la main en pending dans l'ouverte (sans recurringId) : ne doit compter qu'une fois
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catLoan.id}}", "date": "{{dm20}}", "description": "Pret precedente", "amount": "-1000" },
+  { "categoryId": "{{catLoan.id}}", "date": "{{dp5}}", "description": "Pret saisi a la main", "amount": "-1000", "pending": true }
+] }
+
+?? status == 201
+
+### CA1, CA2, CA4, CA5 + pas de double comptage du prêt : calcul au centime (départ 280500 = 100000 + précédente dont prêt, réel 275500 ; rejeu -4000 -7000 -1500 ; Leclerc -9000 ; R1 exclue ; R2 -1200)
 # @name proj
 GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
 Authorization: Bearer {{alice.access_token}}
@@ -164,13 +195,14 @@ Authorization: Bearer {{alice.access_token}}
 ?? js (response.parsedBody.previousPeriodId == perFirst.id) == true
 ?? js (response.parsedBody.todayDay == 10) == true
 ?? js (response.parsedBody.lastDay == 29) == true
-?? js (response.parsedBody.upcomingToday == "276500") == true
-?? js (response.parsedBody.finalBalance == "253800") == true
-?? js (response.parsedBody.points[10].actual == "276500") == true
-?? js (response.parsedBody.points[10].projected == "276500") == true
+?? js (response.parsedBody.upcomingToday == "275500") == true
+?? js (response.parsedBody.finalBalance == "251800") == true
+?? js (response.parsedBody.points[10].actual == "275500") == true
+?? js (response.parsedBody.points[10].projected == "275500") == true
 ?? js (response.parsedBody.points[9].projected === null) == true
 ?? js (response.parsedBody.points[11].actual === null) == true
 ?? js (response.parsedBody.points[0].previous == "300000") == true
+?? js (response.parsedBody.byCategory.find(c => c.categoryId == catLoan.id).amount == "-1000") == true
 ?? js response.parsedBody.byCategory.every(c => typeof c.amount == "string") == true
 
 ### CA3 : la courbe s'arrête à la durée de la précédente (30 points)
