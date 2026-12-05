@@ -14,3 +14,12 @@ Dans le bloc « À traiter » de la page d'accueil, uniquement pour la période 
 2. Reprise : les anomalies déjà ignorées (`metadata.ignoredAnomalies`) sont recopiées une fois dans la table des clés, sans réapparition.
 3. Budgets : sans objet (le dépassement n'est plus concerné).
 4. Format de clé : code de la typologie + type de cible (`TRS` transaction, `CAT` catégorie) + id, ex. `DUP-TRS-{transactionId}`, `OUT-TRS-{transactionId}`. Pas de clé de groupe : pour un doublon, une clé par transaction du groupe ; une transaction ignorée pour un type est écartée de l'analyse de ce type (comportement actuel conservé).
+
+## Décision de Lucas (validation conception)
+
+- Pas de reprise des `metadata.ignoredAnomalies` : cette information disparaît des anciennes périodes à la clôture.
+
+## Décision de Lucas (validation conception)
+
+- « Tu vires l'ancien système » : suppression complète de `metadata.ignoredAnomalies` (plus de lecture ni d'écriture, ni back ni front) ; la migration retire aussi la clé de `transactions.metadata`, avec un test SQL.
+- Borne : `IgnoreAnomalyDto.transactionIds` limité à 100.

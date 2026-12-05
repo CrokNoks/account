@@ -9,7 +9,7 @@ Dans « À traiter » (écran Aujourd'hui), une anomalie ponctuelle (doublon, d�
 - [ ] CA3 — Ignorer une transaction pour un type ne l'écarte que de l'analyse de ce type : une transaction ignorée en « dépense inhabituelle » reste analysée pour les doublons, et inversement.
 - [ ] CA4 — Ignorer sur un compte ne touche pas les messages d'un autre compte.
 - [ ] CA5 — La croix est visible en permanence (pas seulement au survol) et fait au moins 44 px de haut sur mobile ; la ligne reste cliquable vers Opérations.
-- [ ] CA6 — Les anomalies déjà ignorées avant la mise en service (`metadata.ignoredAnomalies`) ne réapparaissent pas : elles sont recopiées une fois dans la table des clés. Vérifiable : même nombre d'anomalies affichées avant et après sur un jeu de données qui en contient des ignorées.
+- CA6 — retiré (décision de Lucas : pas de reprise, voir Hors périmètre).
 - [ ] CA7 — Si l'enregistrement échoue, le message réapparaît avec un message d'erreur (comportement actuel conservé).
 - [ ] CA8 — Quand toutes les anomalies sont ignorées et qu'il n'y a ni CB à pointer, ni dépassement, ni prochaine paie, alors « Tout est à jour » s'affiche.
 
@@ -22,16 +22,15 @@ Une clé = code de la typologie + type de cible + identifiant : `DUP-TRS-{transa
 - Comment on le mesure : journal à chaque ignorance (code de la typologie, compte, période, nombre de clés ; ni libellé ni montant) ; comptage de ce journal par période.
 
 ## Exploitation
-- À voir en prod : le journal d'ignorance ; les erreurs d'écriture ; le nombre de clés reprises par la migration.
-- Retour arrière : revert du code ; la table des clés peut rester (inoffensive) ; les métadonnées des transactions ne sont pas supprimées par la reprise, donc l'ancien code retrouverait ses ignorées. Pour rendre un message, supprimer ses clés.
+- À voir en prod : le journal d'ignorance ; les erreurs d'écriture .
+- Retour arrière : revert du code ; la table des clés peut rester (inoffensive). La migration supprime `ignoredAnomalies` des métadonnées des transactions : l'ancien code ne retrouverait pas ses ignorées (acceptable, l'information est perdue à la clôture de toute façon). Pour rendre un message, supprimer ses clés.
 - Feature flag : non (bloc d'affichage, aucune donnée comptable modifiée).
 
 ## Parties sensibles
 - Table des clés ignorées par compte — nouvelle table structurante (nouvelle brique d'architecture).
-- Reprise des `ignoredAnomalies` dans la table — migration de données (cohérence, rejouable sans doublon).
 
 ## Ce qui change dans l'existant
-- **Change la règle « Ignorer une anomalie »** de `docs/reporting.md` (l. 60) : l'ignorance s'écrit dans la table des clés, plus dans les métadonnées des transactions ; `ignoredAnomalies` n'est plus lu après reprise. Les règles de détection (l. 57-59) ne changent pas.
+- **Change la règle « Ignorer une anomalie »** de `docs/reporting.md` (l. 60) : l'ignorance s'écrit dans la table des clés, plus dans les métadonnées des transactions ; `ignoredAnomalies` n'est plus lu (ni repris). Les règles de détection (l. 57-59) ne changent pas.
 - Complète « Marques d'anomalie sur Opérations » (l. 79) : les marques suivent les clés ignorées.
 - La section « Ce qu'on stocke » (« Rien en propre ») devient fausse.
 
@@ -48,12 +47,14 @@ Chemins d'exposition des anomalies :
 - À modifier : `functions/src/reporting/infrastructure/reporting.controller.ts` — route `anomalies/ignore` (l. 398), `IgnoreAnomalyDto` (l. 177)
 - À modifier : `functions/src/reporting/reporting.module.ts` — câblage
 - À modifier : `frontend/src/features/reporting/ui/anomalies-widget.tsx` — croix visible en permanence, 44 px (l. 116-124 : `opacity-0 group-hover`)
-- À créer : une migration dans `supabase/migrations/` (migrations datées, dernière `20261129100000_…`) : table des clés, règles d'accès comme les autres tables du compte, reprise des `ignoredAnomalies` ; test SQL dans `supabase/tests/`
+- À créer : une migration dans `supabase/migrations/` (migrations datées, dernière `20261129100000_…`) : table des clés, règles d'accès comme les autres tables du compte, suppression de `ignoredAnomalies` dans `transactions.metadata` ; test SQL dans `supabase/tests/`
+- À modifier : `functions/test/e2e-app.ts` — mock du nouveau dépôt
 - À créer : dépôt de la table dans `functions/src/reporting/` (conventions des autres dépôts)
 - Tests à modifier : `functions/src/reporting/application/ignore-anomaly.use-case.spec.ts`, `get-anomalies.use-case.spec.ts`, `frontend/src/features/reporting/ui/anomalies-widget.test.tsx`
 - Doc : `docs/reporting.md` (documentaliste)
 
 ## Hors périmètre
+- Reprise des anomalies déjà ignorées (`metadata.ignoredAnomalies`) : décision de Lucas, cette information disparaît des anciennes périodes à la clôture ; une anomalie de la période ouverte déjà ignorée peut réapparaître une fois. L'ancien système est supprimé complètement : plus aucune lecture ni écriture de `ignoredAnomalies` (back, front), et la migration retire cette clé de `transactions.metadata`.
 - **Dépassement de catégorie** : non ignorable (décision de Lucas). Il reste affiché dans À traiter ; l'utilisateur doit ajuster son budget (autre sujet). Aucune croix, aucun changement de `current-overruns.ts`, de `to-handle.tsx` ni du bloc Budgets.
 - Annuler une ignorance, ou lister / gérer les ignorés.
 - Ignorer CB à pointer ou prochaine paie.
@@ -61,6 +62,8 @@ Chemins d'exposition des anomalies :
 ## Hypothèses
 - « Période ouverte seulement » : la croix est proposée dans À traiter, qui lit la période active ; une période fermée n'a pas de croix.
 - Conséquence assumée de la clé par transaction : si une nouvelle transaction identique arrive après l'ignorance d'un doublon A/B, A et B restent écartés ; la nouvelle seule ne forme pas un doublon.
+- Borne : `IgnoreAnomalyDto.transactionIds` limité à 100 éléments.
+- Doublon dont une transaction est ensuite supprimée : les clés des autres restent ignorées (une clé par transaction), la transaction supprimée n'est plus analysée.
 - Qui peut ignorer : mêmes droits que l'ignorance actuelle (écriture sur le compte).
 
 ## Points ouverts
