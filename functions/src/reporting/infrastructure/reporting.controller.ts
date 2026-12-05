@@ -68,6 +68,11 @@ import {
   SpendingPaceResponse,
 } from '../application/get-spending-pace.use-case';
 import {
+  GetPeriodProjectionUseCase,
+  PeriodProjectionPoint,
+  PeriodProjectionResponse,
+} from '../application/get-period-projection.use-case';
+import {
   SimulatePeriodForecastUseCase,
   PeriodForecastSimulationResponse,
 } from '../application/simulate-period-forecast.use-case';
@@ -298,6 +303,35 @@ class SpendingPaceResponseDto implements SpendingPaceResponse {
   gap: string | null;
 }
 
+class PeriodProjectionPointDto implements PeriodProjectionPoint {
+  @ApiProperty() day: number;
+  @ApiProperty() date: string;
+  @ApiProperty({ type: String, nullable: true }) actual: string | null;
+  @ApiProperty({ type: String, nullable: true }) projected: string | null;
+  @ApiProperty({ type: String, nullable: true }) previous: string | null;
+}
+
+class PeriodProjectionCategoryDto {
+  @ApiProperty({ type: String, nullable: true }) categoryId: string | null;
+  @ApiProperty() amount: string;
+}
+
+/** `status` ≠ `ok` : seuls `status` et `previousPeriodId` sont renseignés. */
+class PeriodProjectionResponseDto {
+  @ApiProperty({ enum: ['ok', 'no_previous', 'no_end_date'] })
+  status: 'ok' | 'no_previous' | 'no_end_date';
+  @ApiProperty({ type: String, nullable: true })
+  previousPeriodId: string | null;
+  @ApiProperty({ type: [PeriodProjectionPointDto], required: false })
+  points?: PeriodProjectionPointDto[];
+  @ApiProperty({ required: false }) todayDay?: number;
+  @ApiProperty({ required: false }) lastDay?: number;
+  @ApiProperty({ required: false }) upcomingToday?: string;
+  @ApiProperty({ required: false }) finalBalance?: string;
+  @ApiProperty({ type: [PeriodProjectionCategoryDto], required: false })
+  byCategory?: PeriodProjectionCategoryDto[];
+}
+
 class EvolutionDataPointDto implements EvolutionDataPoint {
   @ApiProperty() periodId: string;
   @ApiProperty() startDate: string;
@@ -331,6 +365,7 @@ export class ReportingController {
     private readonly getOverrunsByPeriodUseCase: GetOverrunsByPeriodUseCase,
     private readonly getCategoryOverrunsChartUseCase: GetCategoryOverrunsChartUseCase,
     private readonly getSpendingPaceUseCase: GetSpendingPaceUseCase,
+    private readonly getPeriodProjectionUseCase: GetPeriodProjectionUseCase,
     private readonly simulatePeriodForecastUseCase: SimulatePeriodForecastUseCase,
   ) {}
 
@@ -417,6 +452,19 @@ export class ReportingController {
     @Param('periodId') periodId: string,
   ): Promise<SpendingPaceResponseDto> {
     return this.getSpendingPaceUseCase.execute(accountId, periodId);
+  }
+
+  @Get('periods/:periodId/reporting/projection')
+  @ApiOperation({
+    summary:
+      'End-of-period balance projection: actual, projected and previous period curves',
+  })
+  @ApiResponse({ status: 200, type: PeriodProjectionResponseDto })
+  async getPeriodProjection(
+    @Param('accountId') accountId: string,
+    @Param('periodId') periodId: string,
+  ): Promise<PeriodProjectionResponse> {
+    return this.getPeriodProjectionUseCase.execute(accountId, periodId);
   }
 
   @Get('periods/:periodId/reporting/budget-breakdown')

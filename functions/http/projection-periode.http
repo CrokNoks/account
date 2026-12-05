@@ -1,0 +1,192 @@
+@api = http://localhost:{{port}}
+@supabase = http://127.0.0.1:54321/auth/v1
+
+# Projection de fin de période (spec projection-periode). Local stack only (Supabase local 127.0.0.1:54321), jamais le projet lié.
+# Lancement : npx httpyac send --all functions/http/projection-periode.http --var port=<port du back local> --var anon=<clé publishable de la stack locale>
+# Utilisateurs, comptes et catégories jetables, créés par le fichier. Dates relatives à « aujourd'hui » (Europe/Paris, comme le back).
+# Jeu chiffré : précédente = jours -40 à -11 (D = 29), ouverte = -10 à +19 (L = 29, n = 10), solde initial 100000.
+
+{{
+  const paris = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const base = new Date(paris.format(new Date()) + 'T00:00:00Z');
+  exports.day = (offset) => new Date(base.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  exports.dm40 = exports.day(-40);
+  exports.dm37 = exports.day(-37);
+  exports.dm30 = exports.day(-30);
+  exports.dm25 = exports.day(-25);
+  exports.dm20 = exports.day(-20);
+  exports.dm11 = exports.day(-11);
+  exports.dm10 = exports.day(-10);
+  exports.dm9 = exports.day(-9);
+  exports.dm5 = exports.day(-5);
+  exports.dp5 = exports.day(5);
+  exports.dp19 = exports.day(19);
+  exports.dp30 = exports.day(30);
+}}
+
+### Alice
+# @name alice
+POST {{supabase}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "pj-alice-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Bob (autre utilisateur connecté)
+# @name bob
+POST {{supabase}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "pj-bob-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name acc
+POST {{api}}/accounts
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "pj-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Catégorie Revenus
+# @name catRev
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "Rev", "color": "#22aa55", "type": "income" }
+
+?? status == 201
+
+### Catégorie A
+# @name catA
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "A", "color": "#aa2255", "type": "expense" }
+
+?? status == 201
+
+### Catégorie B
+# @name catB
+POST {{api}}/{{acc.id}}/categories
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "name": "B", "color": "#2255aa", "type": "expense" }
+
+?? status == 201
+
+### CA7 : une seule période (la première), aucune précédente
+# @name perFirst
+POST {{api}}/{{acc.id}}/periods
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "startDate": "{{dm40}}", "endDate": "{{dm11}}", "budgets": [] }
+
+?? status == 201
+
+### CA7 : sans période précédente, pas de courbe
+GET {{api}}/{{acc.id}}/periods/{{perFirst.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.status == "no_previous") == true
+?? js (response.parsedBody.points === undefined) == true
+
+### Période ouverte
+# @name perOpen
+POST {{api}}/{{acc.id}}/periods
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "startDate": "{{dm10}}", "endDate": "{{dp19}}", "budgets": [] }
+
+?? status == 201
+
+### Période précédente : flux (rejeu), dont J+n (-1000, déjà dans le réel) et le dernier jour
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catRev.id}}", "date": "{{dm40}}", "description": "Paie", "amount": "200000" },
+  { "categoryId": "{{catA.id}}", "date": "{{dm37}}", "description": "A1", "amount": "-5000" },
+  { "categoryId": "{{catA.id}}", "date": "{{dm30}}", "description": "A2", "amount": "-1000" },
+  { "categoryId": "{{catB.id}}", "date": "{{dm25}}", "description": "B1", "amount": "-4000" },
+  { "categoryId": "{{catA.id}}", "date": "{{dm20}}", "description": "A3", "amount": "-7000" },
+  { "categoryId": "{{catA.id}}", "date": "{{dm11}}", "description": "A4", "amount": "-1500" }
+] }
+
+?? status == 201
+
+### Période ouverte : réel (-2000 et -3000) + facture pending non récurrente future (-9000, CA4)
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catA.id}}", "date": "{{dm9}}", "description": "Réel 1", "amount": "-2000" },
+  { "categoryId": "{{catB.id}}", "date": "{{dm5}}", "description": "Réel 2", "amount": "-3000" },
+  { "categoryId": "{{catA.id}}", "date": "{{dp5}}", "description": "Leclerc drive", "amount": "-9000", "pending": true }
+] }
+
+?? status == 201
+
+### Pending récurrente absente de la précédente (-1200, comptée) et présente (R1 : exclue, CA5) : posées sur la précédente et l'ouverte
+POST {{api}}/{{acc.id}}/transactions/bulk
+Authorization: Bearer {{alice.access_token}}
+Content-Type: application/json
+
+{ "transactions": [
+  { "categoryId": "{{catB.id}}", "date": "{{dm20}}", "description": "Abo R1 précédente", "amount": "0", "metadata": { "recurringId": "r1" } },
+  { "categoryId": "{{catB.id}}", "date": "{{dp5}}", "description": "Abo R1", "amount": "-2500", "pending": true, "metadata": { "recurringId": "r1" } },
+  { "categoryId": "{{catB.id}}", "date": "{{dp5}}", "description": "Abo R2", "amount": "-1200", "pending": true, "metadata": { "recurringId": "r2" } }
+] }
+
+?? status == 201
+
+### CA1, CA2, CA4, CA5 : calcul au centime (départ 281500 = 100000 + précédente, réel 276500 ; rejeu -4000 -7000 -1500 ; Leclerc -9000 ; R1 exclue ; R2 -1200)
+# @name proj
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.status == "ok") == true
+?? js (response.parsedBody.previousPeriodId == perFirst.id) == true
+?? js (response.parsedBody.todayDay == 10) == true
+?? js (response.parsedBody.lastDay == 29) == true
+?? js (response.parsedBody.upcomingToday == "276500") == true
+?? js (response.parsedBody.finalBalance == "253800") == true
+?? js (response.parsedBody.points[10].actual == "276500") == true
+?? js (response.parsedBody.points[10].projected == "276500") == true
+?? js (response.parsedBody.points[9].projected === null) == true
+?? js (response.parsedBody.points[11].actual === null) == true
+?? js (response.parsedBody.points[0].previous == "300000") == true
+?? js response.parsedBody.byCategory.every(c => typeof c.amount == "string") == true
+
+### CA3 : la courbe s'arrête à la durée de la précédente (30 points)
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{alice.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.points.length == 30) == true
+
+### Bob (connecté, pas membre) : 404
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+Authorization: Bearer {{bob.access_token}}
+
+?? status == 404
+
+### Anonyme : 401
+GET {{api}}/{{acc.id}}/periods/{{perOpen.id}}/reporting/projection
+
+?? status == 401

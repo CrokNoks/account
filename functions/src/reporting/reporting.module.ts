@@ -18,6 +18,7 @@ import { IgnoreAnomalyUseCase } from './application/ignore-anomaly.use-case';
 import { GetOverrunsByPeriodUseCase } from './application/get-overruns-by-period.use-case';
 import { GetCategoryOverrunsChartUseCase } from './application/get-category-overruns-chart.use-case';
 import { GetSpendingPaceUseCase } from './application/get-spending-pace.use-case';
+import { GetPeriodProjectionUseCase } from './application/get-period-projection.use-case';
 import { SimulatePeriodForecastUseCase } from './application/simulate-period-forecast.use-case';
 import { AccountReferencesModule } from '../shared/account-references.module';
 import { ReportingController } from './infrastructure/reporting.controller';
@@ -47,6 +48,7 @@ import { ReportingController } from './infrastructure/reporting.controller';
     GetOverrunsByPeriodUseCase,
     GetCategoryOverrunsChartUseCase,
     GetSpendingPaceUseCase,
+    GetPeriodProjectionUseCase,
     SimulatePeriodForecastUseCase,
   ],
 })
