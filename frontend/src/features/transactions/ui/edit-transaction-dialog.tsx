@@ -11,6 +11,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
 import { TransactionForm, TransactionFormValues } from './transaction-form';
 import { Transaction } from '../model/types';
+import { notesUpdate } from '../model/notes';
 
 export function EditTransactionDialog({ transaction, open, onOpenChange }: { transaction: Transaction, open: boolean, onOpenChange: (o: boolean) => void }) {
   const t = useTranslations('Transactions');
@@ -38,6 +39,7 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
       toast.error(tc('invalid_amount'));
       return;
     }
+    const notes = notesUpdate(values.notes, transaction.notes);
     updateTransaction({
       accountId: activeAccountId,
       id: transaction.id,
@@ -48,6 +50,8 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
         tagIds: values.tagIds,
         amount: toCents(values.amount),
         pending: values.pending,
+        // Absent tant que le champ n'a pas été touché : le commentaire existant n'est jamais écrasé.
+        ...(notes !== undefined && { notes }),
       }
     }, {
       onSuccess: (result) => {
@@ -74,6 +78,7 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
               tagIds: transaction.tagIds || [],
               amount: centsToInputString(BigInt(transaction.amount), locale),
               pending: transaction.pending,
+              notes: transaction.notes || '',
             }}
             reconciled={transaction.reconciled}
             onSubmit={handleSubmit}

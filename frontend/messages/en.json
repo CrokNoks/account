@@ -315,6 +315,7 @@
       "date": "Date",
       "description": "Description",
       "label": "Description",
+      "notes": "Comment",
       "category": "Category",
       "amount": "Amount",
       "reconciled": "Reconciled",
@@ -370,6 +371,8 @@
     "form": {
       "description_placeholder_transfer": "Savings transfer, Shared rent...",
       "description_placeholder_standard": "Rent, Groceries, Salary...",
+      "notes_placeholder": "A word about this transaction (optional)",
+      "notes_limit": "{count}/{max}",
       "destination_account": "Destination account",
       "select_destination": "Select the destination account...",
       "no_other_account": "No other account available",

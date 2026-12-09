@@ -109,3 +109,34 @@ describe('TransactionForm pending field on a reconciled transaction (CA9)', () =
     expect(checkbox.hasAttribute('disabled')).toBe(false);
   });
 });
+
+describe('TransactionForm commentaire (CA1, CA3, CA5)', () => {
+  it('propose un champ facultatif, limité à 200 caractères, et le renvoie à l\'envoi', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<TransactionForm accountId="acc-1" onSubmit={onSubmit} isPending={false} submitLabel="ok" />);
+
+    const notes = screen.getByLabelText('fields.notes') as HTMLInputElement;
+    expect(notes.required).toBe(false);
+    expect(notes.maxLength).toBe(200);
+
+    await user.type(screen.getByPlaceholderText('form.description_placeholder_standard'), 'Courses');
+    await user.type(screen.getByPlaceholderText('amount_placeholder'), '-12');
+    await user.type(notes, 'ponctuel');
+    await user.click(screen.getByRole('button', { name: /^ok/ }));
+    expect(onSubmit.mock.calls[0][0].notes).toBe('ponctuel');
+  });
+
+  it('affiche le commentaire existant dans la modification', () => {
+    render(
+      <TransactionForm accountId="acc-1" initialValues={{ notes: 'c\'est bon' }} onSubmit={vi.fn()} isPending={false} submitLabel="ok" />,
+    );
+    expect(screen.getByLabelText('fields.notes')).toHaveValue('c\'est bon');
+  });
+
+  it('pas de champ commentaire pour un virement (la création de virement n\'en accepte pas)', () => {
+    render(<TransactionForm accountId="acc-1" mode="transfer" onSubmit={vi.fn()} isPending={false} submitLabel="ok" />);
+    expect(screen.queryByLabelText('fields.notes')).toBeNull();
+  });
+});

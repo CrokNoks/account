@@ -6,6 +6,7 @@ import { CreateTransactionDrawer } from './create-transaction-drawer';
 const createTransaction = vi.fn();
 const createTransfer = vi.fn();
 let formAmount = '';
+let formNotes: string | undefined;
 let formDirection: 'expense' | 'income' | undefined;
 let desktop = true;
 
@@ -32,7 +33,7 @@ vi.mock('./transaction-form', () => ({
   TransactionForm: (p: { onSubmit: (v: unknown) => void; onAddAnother: (v: unknown) => void; onModeChange: (m: 'transfer') => void }) => {
     const values = {
       date: '2026-01-01', description: 'Test', categoryId: '', tagIds: [], amount: formAmount, pending: false,
-      direction: formDirection, destinationAccountId: 'acc-2',
+      direction: formDirection, destinationAccountId: 'acc-2', notes: formNotes,
     };
     return (
       <>
@@ -50,6 +51,7 @@ beforeEach(() => {
   vi.mocked(toast.error).mockReset();
   desktop = true;
   formDirection = undefined;
+  formNotes = undefined;
 });
 
 describe('CreateTransactionDrawer amount (bureau, signe tapé)', () => {
@@ -218,5 +220,23 @@ describe('CreateTransactionDrawer period switch message', () => {
     fireEvent.click(screen.getByText('submit'));
 
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CreateTransactionDrawer commentaire (CA1)', () => {
+  it('envoie le commentaire saisi, rogné', () => {
+    formAmount = '-12,50';
+    formNotes = '  ponctuel ';
+    render(<CreateTransactionDrawer />);
+    fireEvent.click(screen.getByText('submit'));
+    expect(createTransaction.mock.calls[0][0].notes).toBe('ponctuel');
+  });
+
+  it('sans commentaire (vide ou espaces), n\'envoie pas notes', () => {
+    formAmount = '-12,50';
+    formNotes = '   ';
+    render(<CreateTransactionDrawer />);
+    fireEvent.click(screen.getByText('submit'));
+    expect(createTransaction.mock.calls[0][0].notes).toBeUndefined();
   });
 });

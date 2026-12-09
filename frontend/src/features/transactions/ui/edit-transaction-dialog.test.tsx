@@ -3,15 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditTransactionDialog } from './edit-transaction-dialog';
 
 const del = vi.fn();
+const update = vi.fn();
+let typedNotes: string | undefined;
 const onOpenChange = vi.fn();
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'fr' }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/features/accounts/model/use-account-store', () => ({ useAccountStore: () => ({ activeAccountId: 'acc-1' }) }));
-vi.mock('../api/use-update-transaction', () => ({ useUpdateTransaction: () => ({ mutate: vi.fn(), isPending: false }) }));
+vi.mock('../api/use-update-transaction', () => ({ useUpdateTransaction: () => ({ mutate: update, isPending: false }) }));
 vi.mock('../api/use-delete-transaction', () => ({ useDeleteTransaction: () => ({ mutate: del, isPending: false }) }));
 vi.mock('../model/use-period-switch-notice', () => ({ usePeriodSwitchNotice: () => vi.fn() }));
-vi.mock('./transaction-form', () => ({ TransactionForm: () => <span>form</span> }));
+vi.mock('./transaction-form', () => ({
+  TransactionForm: (p: { initialValues: { notes?: string }; onSubmit: (v: unknown) => void }) => (
+    <button
+      onClick={() =>
+        p.onSubmit({
+          date: '2026-12-01', description: 'Café', categoryId: '', tagIds: [], amount: '2,50', pending: false,
+          notes: typedNotes ?? p.initialValues.notes,
+        })
+      }
+    >
+      save-form
+    </button>
+  ),
+}));
 
 const tx = { id: 'tx-1', date: '2026-12-01T00:00:00Z', description: 'Café', amount: -250, pending: false, reconciled: false } as never;
 
@@ -30,5 +45,45 @@ describe('détail d\'une transaction (mobile : seul accès à la suppression)', 
     render(<EditTransactionDialog transaction={tx} open onOpenChange={onOpenChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'delete' }));
     expect(del).not.toHaveBeenCalled();
+  });
+});
+
+describe('commentaire à la modification (CA3, CA6)', () => {
+  const withNotes = { ...(tx as object), notes: 'ponctuel' } as never;
+  beforeEach(() => { update.mockReset(); typedNotes = undefined; });
+
+  it('modifier un autre champ sans toucher au commentaire n\'envoie pas notes (CA6)', () => {
+    render(<EditTransactionDialog transaction={withNotes} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    const { data } = update.mock.calls[0][0];
+    expect('notes' in data).toBe(false);
+  });
+
+  it('vider le commentaire envoie notes: null et efface (CA3)', () => {
+    typedNotes = '';
+    render(<EditTransactionDialog transaction={withNotes} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect(update.mock.calls[0][0].data.notes).toBeNull();
+  });
+
+  it('modifier le commentaire l\'envoie ; ajouter un commentaire à une opération importée aussi', () => {
+    typedNotes = 'c\'est bon';
+    render(<EditTransactionDialog transaction={withNotes} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect(update.mock.calls[0][0].data.notes).toBe('c\'est bon');
+
+    update.mockReset();
+    const imported = { ...(tx as object), notes: null } as never;
+    render(<EditTransactionDialog transaction={imported} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getAllByText('save-form')[1]);
+    expect(update.mock.calls[0][0].data.notes).toBe('c\'est bon');
+  });
+
+  it('un côté de virement se modifie comme une autre opération (mêmes champs)', () => {
+    typedNotes = 'avance';
+    const side = { ...(tx as object), notes: null, metadata: { transferId: 't-1' } } as never;
+    render(<EditTransactionDialog transaction={side} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect(update.mock.calls[0][0].data.notes).toBe('avance');
   });
 });

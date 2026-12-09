@@ -315,6 +315,7 @@
       "date": "Date",
       "description": "Description",
       "label": "Libellé",
+      "notes": "Commentaire",
       "category": "Catégorie",
       "amount": "Montant",
       "reconciled": "Pointé",
@@ -370,6 +371,8 @@
     "form": {
       "description_placeholder_transfer": "Virement épargne, Loyer partagé...",
       "description_placeholder_standard": "Loyer, Courses, Salaire...",
+      "notes_placeholder": "Un mot sur cette opération (facultatif)",
+      "notes_limit": "{count}/{max}",
       "destination_account": "Compte de destination",
       "select_destination": "Sélectionner le compte de destination...",
       "no_other_account": "Aucun autre compte disponible",

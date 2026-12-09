@@ -16,6 +16,7 @@ import { Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useIsDesktop } from '@/shared/lib/use-is-desktop';
 import { MoreOptions } from './more-options';
+import { MAX_NOTES } from '../model/notes';
 
 export interface TransactionFormValues {
   date: string;
@@ -24,6 +25,8 @@ export interface TransactionFormValues {
   tagIds: string[];
   amount: string;
   pending: boolean;
+  /** Commentaire facultatif (`notes` côté API). */
+  notes?: string;
   destinationAccountId?: string;
   /** Mobile : le sens porte le signe (le champ montant n'en contient pas). Absent = Dépense. */
   direction?: 'expense' | 'income';
@@ -65,6 +68,7 @@ export function TransactionForm({
   const tagsId = useId();
   const destinationId = useId();
   const amountId = useId();
+  const notesId = useId();
 
   const [date, setDate] = useState(initialValues?.date || todayDateOnly());
   const [description, setDescription] = useState(initialValues?.description || '');
@@ -74,6 +78,7 @@ export function TransactionForm({
   const [direction, setDirection] = useState<'expense' | 'income'>(initialValues?.direction || 'expense');
   // Une transaction pointée n'est jamais en attente (le back la refuse en 400).
   const [pending, setPending] = useState(!reconciled && (initialValues?.pending || false));
+  const [notes, setNotes] = useState(initialValues?.notes || '');
   const [destinationAccountId, setDestinationAccountId] = useState(initialValues?.destinationAccountId || '');
 
   const predictionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -125,6 +130,7 @@ export function TransactionForm({
     tagIds,
     amount,
     pending,
+    notes,
     destinationAccountId,
     direction,
   };
@@ -181,6 +187,23 @@ export function TransactionForm({
       <p className="text-[10px] max-lg:text-xs text-muted-foreground">
         {reconciled ? t('form.pending_unavailable_reconciled') : t('form.excluded_from_forecast')}
       </p>
+    </div>
+  );
+
+  const notesField = (
+    <div className="space-y-2">
+      <label htmlFor={notesId} className="text-sm font-medium">{t('fields.notes')}</label>
+      <Input
+        id={notesId}
+        placeholder={t('form.notes_placeholder')}
+        value={notes}
+        maxLength={MAX_NOTES}
+        onChange={(e) => setNotes(e.target.value)}
+        className="h-11"
+      />
+      {notes.length >= MAX_NOTES - 20 && (
+        <p className="text-xs text-muted-foreground">{t('form.notes_limit', { count: notes.length, max: MAX_NOTES })}</p>
+      )}
     </div>
   );
 
@@ -333,6 +356,7 @@ export function TransactionForm({
           )}
           {mode === 'transfer' && destinationField}
           {amountField}
+          {mode === 'standard' && notesField}
           {mode === 'standard' && pendingField}
         </>
       ) : (
@@ -343,8 +367,9 @@ export function TransactionForm({
           {mode === 'standard' ? categoryField : destinationField}
           {dateField}
           {(mode === 'standard' || onModeChange) && (
-            <MoreOptions defaultOpen={mode === 'transfer'}>
+            <MoreOptions defaultOpen={mode === 'transfer' || !!initialValues?.notes}>
               {mode === 'standard' && tagsField}
+              {mode === 'standard' && notesField}
               {mode === 'standard' && pendingField}
               {onModeChange && transferField}
             </MoreOptions>

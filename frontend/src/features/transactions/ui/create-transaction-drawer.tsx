@@ -20,6 +20,7 @@ import { toCents, toAbsCents, isUnreadableAmount } from '@/shared/lib/format';
 import { useIsDesktop } from '@/shared/lib/use-is-desktop';
 import { toEntryCents } from '../model/entry-amount';
 import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
+import { normalizeNotes } from '../model/notes';
 
 export function CreateTransactionDrawer() {
   const t = useTranslations('Transactions');
@@ -99,6 +100,7 @@ export function CreateTransactionDrawer() {
         amount,
         pending: values.pending,
         tagIds: values.tagIds,
+        notes: normalizeNotes(values.notes) ?? undefined,
       }, {
         ...release,
         onSuccess: (result) => {
