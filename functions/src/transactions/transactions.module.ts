@@ -6,6 +6,7 @@ import { GetTransactionsByAccountUseCase } from './application/get-transactions-
 import { CreateTransactionUseCase } from './application/create-transaction.use-case';
 import { UpdateTransactionUseCase } from './application/update-transaction.use-case';
 import { PredictCategoryUseCase } from './application/predict-category.use-case';
+import { AnalyzeSpokenExpenseUseCase } from './application/analyze-spoken-expense.use-case';
 import { BulkCreateTransactionsUseCase } from './application/bulk-create-transactions.use-case';
 import { BulkUpdateTransactionsUseCase } from './application/bulk-update-transactions.use-case';
 import { BulkDeleteTransactionsUseCase } from './application/bulk-delete-transactions.use-case';
@@ -38,6 +39,7 @@ import { SmartRulesModule } from '../smart-rules/smart-rules.module';
     CreateTransactionUseCase,
     UpdateTransactionUseCase,
     PredictCategoryUseCase,
+    AnalyzeSpokenExpenseUseCase,
     BulkCreateTransactionsUseCase,
     BulkUpdateTransactionsUseCase,
     BulkDeleteTransactionsUseCase,

@@ -23,6 +23,7 @@ import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
 import { GetTransactionsByAccountUseCase } from '../application/get-transactions-by-account.use-case';
 import { CreateTransactionUseCase } from '../application/create-transaction.use-case';
 import { UpdateTransactionUseCase } from '../application/update-transaction.use-case';
+import { AnalyzeSpokenExpenseUseCase } from '../application/analyze-spoken-expense.use-case';
 import { PredictCategoryUseCase } from '../application/predict-category.use-case';
 import { BulkCreateTransactionsUseCase } from '../application/bulk-create-transactions.use-case';
 import { BulkUpdateTransactionsUseCase } from '../application/bulk-update-transactions.use-case';
@@ -42,6 +43,8 @@ import {
   TransactionResponseDto,
   PaginatedTransactionsResponseDto,
   PredictCategoriesDto,
+  AnalyzeSpokenDto,
+  AnalyzeSpokenResponseDto,
   PredictCategoriesResponseDto,
   PredictionResponseDto,
   FindTransactionsQueryDto,
@@ -66,6 +69,7 @@ export class TransactionsController {
     private readonly bulkDeleteTransactionsUseCase: BulkDeleteTransactionsUseCase,
     private readonly createTransferUseCase: CreateTransferUseCase,
     private readonly predictCategoryUseCase: PredictCategoryUseCase,
+    private readonly analyzeSpokenExpenseUseCase: AnalyzeSpokenExpenseUseCase,
   ) {}
 
   @Get('predict-category')
@@ -97,6 +101,20 @@ export class TransactionsController {
         dto.descriptions,
       ),
     };
+  }
+
+  // Déclarée avant `:id` comme les autres routes statiques.
+  @Post('analyze-spoken')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Analyze a spoken or typed expense phrase (writes nothing)',
+  })
+  @ApiResponse({ status: 200, type: AnalyzeSpokenResponseDto })
+  async analyzeSpoken(
+    @Param('accountId') accountId: string,
+    @Body() dto: AnalyzeSpokenDto,
+  ): Promise<AnalyzeSpokenResponseDto> {
+    return this.analyzeSpokenExpenseUseCase.execute(accountId, dto.phrase);
   }
 
   @Get()

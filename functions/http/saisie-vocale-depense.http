@@ -1,0 +1,244 @@
+@api = http://localhost:{{port}}
+@supabase = http://127.0.0.1:54321
+@anon = sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+@courant = {{courantAcc.id}}
+@livret = {{livretAcc.id}}
+
+# Local stack only (npx httpyac send --all functions/http/saisie-vocale-depense.http --var port=8090).
+# Disposable users and accounts are created by the file. Alice owns Courant and Livret ; Bob has read-only access to Livret ; Carol has nothing.
+
+### Alice
+# @name aliceLogin
+POST {{supabase}}/auth/v1/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{"email":"alice-voice-{{$timestamp}}@test.local","password":"Test-1234!"}
+
+?? status == 200
+
+### Bob (read-only on Livret)
+# @name bobLogin
+POST {{supabase}}/auth/v1/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{"email":"bob-voice-{{$timestamp}}@test.local","password":"Test-1234!"}
+
+?? status == 200
+
+### Carol (no access)
+# @name carolLogin
+POST {{supabase}}/auth/v1/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{"email":"carol-voice-{{$timestamp}}@test.local","password":"Test-1234!"}
+
+?? status == 200
+
+### Accounts
+# @name courantAcc
+POST {{api}}/accounts
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"name":"Courant vocal"}
+
+?? status == 201
+
+###
+# @name livretAcc
+POST {{api}}/accounts
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"name":"Livret vocal"}
+
+?? status == 201
+
+### Share Livret read-only with Bob
+POST {{api}}/accounts/{{livret}}/shares
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"email":"{{bobLogin.user.email}}","permission":"read"}
+
+?? status == 201
+
+### CA2/CA3 : amount in cents, label, no account cited
+# @name analyzeOk
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"23,40 Carrefour"}
+
+?? status == 200
+?? js response.parsedBody.status == ok
+?? js response.parsedBody.amountCents === 2340 == true
+?? js response.parsedBody.label == Carrefour
+?? js response.parsedBody.accountId === null == true
+?? js response.parsedBody.accountCandidates.length == 0
+
+### CA3 : « 23 euros 40 » and « 1 200 »
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"23 euros 40 pain"}
+
+?? status == 200
+?? js response.parsedBody.amountCents === 2340 == true
+
+###
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"1 200 loyer"}
+
+?? status == 200
+?? js response.parsedBody.amountCents === 120000 == true
+
+### CA5 : cited account, case and accents ignored, words removed from the label
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"19,99 abonnement sur LIVRET vocal"}
+
+?? status == 200
+?? js response.parsedBody.amountCents === 1999 == true
+?? js response.parsedBody.label == abonnement
+?? js response.parsedBody.accountId == {{livret}}
+
+### CA4 : several numbers = refusal, nothing proposed
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"12 pain 3 croissants"}
+
+?? status == 200
+?? js response.parsedBody.status == refused
+?? js response.parsedBody.reason == multiple_amounts
+?? js response.parsedBody.amountCents === undefined == true
+
+### CA4 : no number
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"Carrefour"}
+
+?? status == 200
+?? js response.parsedBody.reason == no_amount
+
+### Access : a user with no access to the anchor account gets 404, an anonymous gets 401
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{carolLogin.access_token}}
+Content-Type: application/json
+
+{"phrase":"23 pain"}
+
+?? status == 404
+
+###
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Content-Type: application/json
+
+{"phrase":"23 pain"}
+
+?? status == 401
+
+### Missing phrase
+POST {{api}}/{{courant}}/transactions/analyze-spoken
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 400
+
+### GET /accounts tells the permission (Alice owner ; Bob read on Livret)
+GET {{api}}/accounts
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.every(a => a.permission === 'owner') == true
+
+###
+GET {{api}}/accounts
+Authorization: Bearer {{bobLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].permission == read
+
+### CA7 : confirmed entry = negative, not reconciled, not pending, voice marker
+# @name created
+POST {{api}}/{{courant}}/transactions
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"date":"2026-12-09","amount":"-2340","description":"Carrefour","metadata":{"source":"voice"}}
+
+?? status == 201
+?? js response.parsedBody.amount == -2340
+?? js response.parsedBody.reconciled == false
+?? js response.parsedBody.pending == false
+?? js response.parsedBody.metadata.source == voice
+
+### CA6 : read-only user is refused with 403, nothing written
+POST {{api}}/{{livret}}/transactions
+Authorization: Bearer {{bobLogin.access_token}}
+Content-Type: application/json
+
+{"date":"2026-12-09","amount":"-2340","description":"Refusee","metadata":{"source":"voice"}}
+
+?? status == 403
+
+###
+GET {{api}}/{{livret}}/transactions
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 0
+
+### CA6 : user with no access at all
+POST {{api}}/{{courant}}/transactions
+Authorization: Bearer {{carolLogin.access_token}}
+Content-Type: application/json
+
+{"date":"2026-12-09","amount":"-2340","description":"Refusee","metadata":{"source":"voice"}}
+
+?? status == 404
+
+### CA8 data : the screen's read returns reconciled and metadata of the voice entry
+GET {{api}}/{{courant}}/transactions?startDate=2026-12-06&endDate=2026-12-12&limit=5000
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 1
+?? js response.parsedBody.data[0].reconciled === false == true
+?? js response.parsedBody.data[0].metadata.source == voice
+?? js response.parsedBody.data[0].pending === false == true
+
+### Import counts accept voiceMatched, and refuse a negative one
+POST {{api}}/{{courant}}/transactions/bulk
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"transactions":[{"date":"2026-12-09","amount":"-100","description":"x"}],"importStats":{"excluded":1,"rechecked":0,"closeFlagged":0,"voiceMatched":-1}}
+
+?? status == 400
+
+###
+POST {{api}}/{{courant}}/transactions/bulk
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"transactions":[{"date":"2026-12-09","amount":"-100","description":"y"}],"importStats":{"excluded":1,"rechecked":0,"closeFlagged":0,"voiceMatched":1}}
+
+?? status == 201

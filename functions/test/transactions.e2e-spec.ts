@@ -480,13 +480,19 @@ describe('Transactions routes (e2e)', () => {
           .set(auth())
           .send({
             transactions: lines,
-            importStats: { excluded: 4, rechecked: 1, closeFlagged: 2 },
+            importStats: {
+              excluded: 4,
+              rechecked: 1,
+              closeFlagged: 2,
+              voiceMatched: 3,
+            },
           })
           .expect(201);
         const out = log.mock.calls.map((c) => String(c[0])).join('\n');
         expect(out).toContain('excluded=4');
         expect(out).toContain('rechecked=1');
         expect(out).toContain('closeFlagged=2');
+        expect(out).toContain('voice=3');
         expect(out).toContain('sent=1');
         expect(out).not.toContain('LIBELLE SECRET');
         expect(out).not.toContain('-100');
@@ -501,6 +507,8 @@ describe('Transactions routes (e2e)', () => {
         [{ excluded: -1, rechecked: 0, closeFlagged: 0 }],
         [{ excluded: 'a', rechecked: 0, closeFlagged: 0 }],
         [{ excluded: 1.5, rechecked: 0, closeFlagged: 0 }],
+        [{ excluded: 0, rechecked: 0, closeFlagged: 0, voiceMatched: -1 }],
+        [{ excluded: 0, rechecked: 0, closeFlagged: 0, voiceMatched: 'x' }],
         [{ excluded: 1, rechecked: 0 }],
       ])('answers 400 on invalid counts %j', async (importStats) => {
         await http()
@@ -607,6 +615,82 @@ describe('Transactions routes (e2e)', () => {
         { categoryId: cat },
       ]);
       await predict([label(1001)]).expect(400);
+    });
+  });
+
+  describe('POST /:accountId/transactions/analyze-spoken', () => {
+    const acc = '00000000-0000-4000-8000-000000000101';
+    const accLivret = '00000000-0000-4000-8000-000000000102';
+    const cat = '00000000-0000-4000-8000-000000000012';
+    const analyze = (phrase: unknown, id = acc) =>
+      http()
+        .post(`/${id}/transactions/analyze-spoken`)
+        .set(auth())
+        .send({ phrase });
+
+    beforeEach(() => {
+      mocks.accounts.findById.mockResolvedValue(
+        new Account({ id: acc, name: 'Courant', ownerId: 'u' }),
+      );
+      mocks.accounts.findAllForUser.mockResolvedValue([
+        new Account({ id: acc, name: 'Courant', ownerId: 'u' }),
+        new Account({ id: accLivret, name: 'Livret A', ownerId: 'u' }),
+      ]);
+      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
+        tx('00000000-0000-4000-8000-000000000016', {
+          description: 'Carrefour Market',
+          categoryId: cat,
+        }),
+      ]);
+    });
+
+    it('returns the amount in cents, the label, the cited account and a category (nothing written)', async () => {
+      const res = await analyze('23,40 Carrefour sur Livret A').expect(200);
+
+      expect(res.body).toEqual({
+        status: 'ok',
+        amountCents: 2340,
+        label: 'Carrefour',
+        accountId: accLivret,
+        accountCandidates: [],
+        categoryId: cat,
+      });
+      expect(mocks.transactions.save).not.toHaveBeenCalled();
+      expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
+    });
+
+    it('answers 200 with a refusal when the phrase has no single amount', async () => {
+      const res = await analyze('12 pain 3 croissants').expect(200);
+      expect(res.body).toEqual({
+        status: 'refused',
+        reason: 'multiple_amounts',
+      });
+    });
+
+    it('is not shadowed by :id', async () => {
+      await analyze('23 pain').expect(200);
+    });
+
+    it('answers 404 for an account the user cannot see', async () => {
+      mocks.accounts.findById.mockResolvedValue(null);
+      await analyze('23 pain').expect(404);
+    });
+
+    it('answers 400 when the phrase is missing, not a string or too long', async () => {
+      await http()
+        .post(`/${acc}/transactions/analyze-spoken`)
+        .set(auth())
+        .send({})
+        .expect(400);
+      await analyze(12).expect(400);
+      await analyze('x'.repeat(301)).expect(400);
+    });
+
+    it('answers 401 without a token', async () => {
+      await http()
+        .post(`/${acc}/transactions/analyze-spoken`)
+        .send({ phrase: '23 pain' })
+        .expect(401);
     });
   });
 
