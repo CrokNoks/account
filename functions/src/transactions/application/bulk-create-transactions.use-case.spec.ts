@@ -287,14 +287,21 @@ describe('BulkCreateTransactionsUseCase', () => {
     const { transactions: result } = await useCase.execute({
       accountId: 'acc-1',
       transactions: [line({ description: 'SECRET' })],
-      importStats: { excluded: 3, rechecked: 1, closeFlagged: 2 },
+      importStats: {
+        excluded: 3,
+        rechecked: 1,
+        closeFlagged: 2,
+        voiceMatched: 2,
+      },
     });
     expect(result).toHaveLength(1);
     const out = log.mock.calls
       .map(([m]) => m as unknown)
       .filter((m): m is string => typeof m === 'string')
       .join('\n');
-    expect(out).toContain('sent=1 excluded=3 rechecked=1 closeFlagged=2');
+    expect(out).toContain(
+      'sent=1 excluded=3 rechecked=1 closeFlagged=2 voice=2',
+    );
     expect(out).not.toContain('SECRET');
     log.mockRestore();
   });

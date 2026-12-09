@@ -14,7 +14,12 @@ export interface BulkCreateTransactionsCommand {
   accountId: string;
   transactions: Array<Omit<CreateTransactionCommand, 'accountId' | 'userId'>>;
   /** Comptage de l'écran d'import, pour la mesure seulement (aucun effet sur l'écriture). */
-  importStats?: { excluded: number; rechecked: number; closeFlagged: number };
+  importStats?: {
+    excluded: number;
+    rechecked: number;
+    closeFlagged: number;
+    voiceMatched?: number;
+  };
 }
 
 export interface BulkCreateTransactionsResult {
@@ -49,7 +54,7 @@ export class BulkCreateTransactionsUseCase {
     if (importStats) {
       // Après l'écriture réussie, nombres seulement : ni libellé ni montant.
       this.logger.log(
-        `Import review: sent=${command.transactions.length} excluded=${importStats.excluded} rechecked=${importStats.rechecked} closeFlagged=${importStats.closeFlagged}`,
+        `Import review: sent=${command.transactions.length} excluded=${importStats.excluded} rechecked=${importStats.rechecked} closeFlagged=${importStats.closeFlagged} voice=${importStats.voiceMatched ?? 0}`,
       );
     }
     return result;

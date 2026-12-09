@@ -35,6 +35,16 @@ export class ImportStatsDto {
   @Max(100000)
   @ApiProperty({ description: 'Lines flagged as close to an existing one' })
   closeFlagged: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  @ApiProperty({
+    required: false,
+    description: 'Lines set aside thanks to an unreconciled voice entry',
+  })
+  voiceMatched?: number;
 }
 
 export class BulkCreateTransactionsDto {
