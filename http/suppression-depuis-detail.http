@@ -1,0 +1,99 @@
+# Le bouton Supprimer du détail d'une opération appelle DELETE /:accountId/transactions/:id : propriétaire 204 puis ligne disparue ; lecteur (partage read) 403 et ligne intacte.
+# Lancement : npx httpyac send --all http/suppression-depuis-detail.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### A : propriétaire
+# @name a
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "sdet-a-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### B : lecteur
+# @name b
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "sdet-b-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte jetable
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "sdet-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Période
+# @name period
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-12-01", "endDate": "2026-12-31", "budgets": [] }
+
+?? status == 201
+
+### Transaction à supprimer par A
+# @name t1
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-02", "description": "par-proprietaire", "amount": "-100", "periodId": "{{period.id}}" }
+
+?? status == 201
+
+### Transaction que B ne doit pas pouvoir supprimer
+# @name t2
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-02", "description": "protegee", "amount": "-200", "periodId": "{{period.id}}" }
+
+?? status == 201
+
+### Partage en lecture seule à B
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "email": "{{b.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### B (lecture seule) tente de supprimer : 403
+DELETE {{baseUrl}}/{{account.id}}/transactions/{{t2.id}}
+Authorization: Bearer {{b.access_token}}
+
+?? status == 403
+
+### La transaction est intacte
+GET {{baseUrl}}/{{account.id}}/transactions?ids={{t2.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? body contains "description":"protegee"
+
+### A supprime depuis le détail : 204
+DELETE {{baseUrl}}/{{account.id}}/transactions/{{t1.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 204
+
+### La transaction de A a disparu
+GET {{baseUrl}}/{{account.id}}/transactions?ids={{t1.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data.length == 0

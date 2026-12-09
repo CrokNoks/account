@@ -2,6 +2,8 @@
 
 import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import { useUpdateTransaction } from '../api/use-update-transaction';
+import { useDeleteTransaction } from '../api/use-delete-transaction';
+import { Button } from '@/components/ui/button';
 import { toCents, centsToInputString, isUnreadableAmount } from '@/shared/lib/format';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from 'sonner';
@@ -16,7 +18,19 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
   const locale = useLocale();
   const { activeAccountId } = useAccountStore();
   const { mutate: updateTransaction, isPending } = useUpdateTransaction();
+  const { mutate: deleteTransaction, isPending: isDeleting } = useDeleteTransaction();
   const notifyPeriodSwitch = usePeriodSwitchNotice();
+
+  // Seul accès à la suppression sur mobile (la liste allégée n'a pas de colonne d'actions).
+  const handleDelete = () => {
+    if (!activeAccountId || !confirm(t('delete_confirm'))) return;
+    deleteTransaction({ accountId: activeAccountId, id: transaction.id }, {
+      onSuccess: () => {
+        toast.success(t('deleted'));
+        onOpenChange(false);
+      },
+    });
+  };
 
   const handleSubmit = (values: TransactionFormValues) => {
     if (!activeAccountId) return;
@@ -66,6 +80,9 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
             isPending={isPending}
             submitLabel={tc('save')}
           />
+          <Button type="button" variant="ghost" className="mt-4 w-full text-destructive" onClick={handleDelete} disabled={isDeleting}>
+            {tc('delete')}
+          </Button>
         </div>
       </SheetContent>
     </Sheet>
