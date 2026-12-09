@@ -13,6 +13,7 @@ const REACHED_BY: Record<string, { entry: string; via: 'entry' | 'settings' | 's
   '/': { entry: '/', via: 'entry' },
   '/transactions': { entry: '/transactions', via: 'entry' },
   '/transactions/import': { entry: '/transactions', via: 'subpage' },
+  '/transactions/voice': { entry: '/transactions', via: 'subpage' },
   '/analyses': { entry: '/analyses', via: 'entry' },
   '/projection': { entry: '/', via: 'link' },
   '/budgets': { entry: '/budgets', via: 'entry' },

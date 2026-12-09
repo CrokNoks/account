@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateOnly, formatLongDateOnly, formatShortDate, formatShortRange, todayDateOnly } from './date-only';
+import { formatDateOnly, formatLongDateOnly, formatShortDate, formatShortRange, todayDateOnly, todayInBusinessZone } from './date-only';
 
 describe('formatDateOnly', () => {
   it('uses the format of the active language', () => {
@@ -76,5 +76,19 @@ describe('formatLongDateOnly', () => {
     expect(formatLongDateOnly('2026-09-27', 'en')).toBe('September 27, 2026');
     expect(formatLongDateOnly('2026-12-01T00:00:00.000Z', 'fr')).toBe('1 décembre 2026');
     expect(formatLongDateOnly('not a date', 'fr')).toBe('not a date');
+  });
+});
+
+describe('todayInBusinessZone', () => {
+  it('uses the Paris calendar day, not UTC: 23:30 UTC in winter is already the next day', () => {
+    expect(todayInBusinessZone(new Date('2026-12-09T23:30:00Z'))).toBe('2026-12-10');
+  });
+
+  it('follows summer time: 22:30 UTC in July is already the next day', () => {
+    expect(todayInBusinessZone(new Date('2026-07-14T22:30:00Z'))).toBe('2026-07-15');
+  });
+
+  it('keeps the same day just before midnight in Paris', () => {
+    expect(todayInBusinessZone(new Date('2026-12-09T22:59:00Z'))).toBe('2026-12-09');
   });
 });

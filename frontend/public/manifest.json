@@ -12,5 +12,20 @@
       "sizes": "any",
       "type": "image/svg+xml"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dépense vocale",
+      "short_name": "Vocal",
+      "description": "Dicter une dépense",
+      "url": "/transactions/voice",
+      "icons": [
+        {
+          "src": "/piggy-bank.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }

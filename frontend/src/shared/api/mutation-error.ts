@@ -39,6 +39,7 @@ const EXACT_MESSAGES: Record<string, string> = {
   'Transfer amount must be negative on the outgoing side': 'transfer_amount_negative',
   'Transfer amount must be positive on the incoming side': 'transfer_amount_positive',
   'The transfer link cannot be changed': 'transfer_link_locked',
+  'Write access to the account is required': 'account_write_required',
   'Write access to the destination account is required': 'destination_write_required',
   'Write access to the other account of the transfer is required': 'other_account_write_required',
   'Tag not found': 'tag_not_found',

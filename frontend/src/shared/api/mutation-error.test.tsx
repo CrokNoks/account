@@ -32,6 +32,7 @@ describe('getApiErrorMessage', () => {
       ['Transfer amount must be negative on the outgoing side', "Le montant d'un virement doit être négatif côté sortie"],
       ['Transfer amount must be positive on the incoming side', "Le montant d'un virement doit être positif côté entrée"],
       ['The transfer link cannot be changed', 'Le lien du virement ne peut pas être modifié'],
+      ['Write access to the account is required', 'Vous devez avoir un accès en écriture à ce compte'],
       ['Write access to the destination account is required', 'Vous devez avoir un accès en écriture au compte de destination'],
       ['Write access to the other account of the transfer is required', "Vous devez avoir un accès en écriture à l'autre compte du virement"],
     ];

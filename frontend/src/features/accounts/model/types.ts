@@ -5,6 +5,8 @@ export interface Account {
   ownerId: string;
   initialBalance: string;
   balance?: string;
+  /** Droit de l'utilisateur sur ce compte, quand l'API le fournit (absent : propriétaire ou inconnu). */
+  permission?: 'owner' | 'write' | 'read';
 }
 
 export interface AccountShare {

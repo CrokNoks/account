@@ -417,6 +417,40 @@
     "list_error": "These transactions cannot be displayed: the link's filter is invalid or the list could not be loaded.",
     "back_to_full_list": "Back to the full list"
   },
+  "VoiceEntry": {
+    "title": "Voice expense",
+    "phrase_label": "Your sentence",
+    "phrase_placeholder": "23.40 Carrefour",
+    "analyze": "Analyse",
+    "dictate": "Dictate",
+    "listening": "Listening…",
+    "unsupported": "Dictation is not available in this browser: type your sentence.",
+    "denied": "Microphone access is denied: type your sentence.",
+    "failed": "Dictation did not catch anything: try again or type your sentence.",
+    "no_account": "No account available to record an expense.",
+    "analysis_failed": "The analysis failed, please try again.",
+    "refusal": {
+      "empty_phrase": "The sentence is empty.",
+      "no_amount": "No amount found: say for example “23.40 Carrefour”.",
+      "multiple_amounts": "Several numbers in the sentence: only one amount is expected.",
+      "invalid_amount": "Ambiguous amount: say “23.40” or “23 euros 40”.",
+      "zero_amount": "The amount cannot be zero.",
+      "amount_too_large": "Amount too large.",
+      "unknown": "Entry refused."
+    },
+    "recap_title": "Summary",
+    "amount": "Amount (€)",
+    "label": "Label",
+    "category": "Category",
+    "no_category": "No category",
+    "account": "Account",
+    "choose_account": "Choose an account",
+    "account_required": "Choose the account for the expense.",
+    "account_read_only": "This account is read-only: choose an account you can write to.",
+    "confirm": "Confirm expense",
+    "sending": "Sending…",
+    "created": "Expense “{label}” recorded"
+  },
   "Import": {
     "title": "Import transactions",
     "subtitle_upload": "Upload your bank statement (CSV)",
@@ -746,7 +780,8 @@
       "transfer_amount_positive": "Transfer amount must be positive on the incoming side",
       "transfer_link_locked": "The transfer link cannot be changed",
       "destination_write_required": "Write access to the destination account is required",
-      "other_account_write_required": "Write access to the other account of the transfer is required"
+      "other_account_write_required": "Write access to the other account of the transfer is required",
+      "account_write_required": "Write access to the account is required"
     },
     "rules": {
       "string": "The \"{field}\" field must be text",

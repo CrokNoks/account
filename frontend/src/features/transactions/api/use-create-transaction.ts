@@ -10,6 +10,7 @@ export interface CreateTransactionCommand {
   amount: string;
   notes?: string | null;
   metadata?: Record<string, unknown> | null;
+  reconciled?: boolean;
   pending?: boolean;
   tagIds?: string[];
 }

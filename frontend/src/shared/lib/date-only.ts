@@ -12,6 +12,20 @@ export function todayDateOnly(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Business time zone of the app (same default as the back, `APP_TIME_ZONE`). */
+export const BUSINESS_TIME_ZONE = 'Europe/Paris';
+
+/** Today's calendar date in the business time zone, as `YYYY-MM-DD`: neither the phone's clock zone nor UTC. */
+export function todayInBusinessZone(now: Date = new Date()): string {
+  // `en-CA` formats as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 /**
  * Formats a calendar date for display in the given language (fr: 01/10/2026,
  * en: 10/01/2026). Anything that is not a date is returned unchanged.

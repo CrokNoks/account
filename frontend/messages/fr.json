@@ -417,6 +417,40 @@
     "list_error": "Impossible d'afficher ces opérations : le filtre du lien est invalide ou la liste n'a pas pu être chargée.",
     "back_to_full_list": "Revenir à la liste complète"
   },
+  "VoiceEntry": {
+    "title": "Dépense vocale",
+    "phrase_label": "Votre phrase",
+    "phrase_placeholder": "23,40 Carrefour",
+    "analyze": "Analyser",
+    "dictate": "Dicter",
+    "listening": "Je vous écoute…",
+    "unsupported": "La dictée n'est pas disponible sur ce navigateur : tapez votre phrase.",
+    "denied": "Le micro est refusé : tapez votre phrase.",
+    "failed": "La dictée n'a rien compris : réessayez ou tapez votre phrase.",
+    "no_account": "Aucun compte disponible pour enregistrer une dépense.",
+    "analysis_failed": "L'analyse a échoué, réessayez.",
+    "refusal": {
+      "empty_phrase": "La phrase est vide.",
+      "no_amount": "Aucun montant trouvé : dites par exemple « 23,40 Carrefour ».",
+      "multiple_amounts": "Plusieurs nombres dans la phrase : un seul montant est attendu.",
+      "invalid_amount": "Montant ambigu : dites « 23,40 » ou « 23 euros 40 ».",
+      "zero_amount": "Le montant ne peut pas être nul.",
+      "amount_too_large": "Montant trop élevé.",
+      "unknown": "Saisie refusée."
+    },
+    "recap_title": "Récapitulatif",
+    "amount": "Montant (€)",
+    "label": "Libellé",
+    "category": "Catégorie",
+    "no_category": "Sans catégorie",
+    "account": "Compte",
+    "choose_account": "Choisir un compte",
+    "account_required": "Choisissez le compte de la dépense.",
+    "account_read_only": "Ce compte est en lecture seule : choisissez un compte où vous pouvez écrire.",
+    "confirm": "Confirmer la dépense",
+    "sending": "Envoi…",
+    "created": "Dépense « {label} » enregistrée"
+  },
   "Import": {
     "title": "Import de transactions",
     "subtitle_upload": "Chargez votre relevé bancaire (CSV)",
@@ -746,7 +780,8 @@
       "transfer_amount_positive": "Le montant d'un virement doit être positif côté entrée",
       "transfer_link_locked": "Le lien du virement ne peut pas être modifié",
       "destination_write_required": "Vous devez avoir un accès en écriture au compte de destination",
-      "other_account_write_required": "Vous devez avoir un accès en écriture à l'autre compte du virement"
+      "other_account_write_required": "Vous devez avoir un accès en écriture à l'autre compte du virement",
+      "account_write_required": "Vous devez avoir un accès en écriture à ce compte"
     },
     "rules": {
       "string": "Le champ « {field} » doit être un texte",
