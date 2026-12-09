@@ -1,13 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { Transaction } from '../domain/transaction.entity';
 import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { TransferWriteAccessService } from './transfer-write-access.service';
 import {
   ApplyPeriodSwitchService,
   PeriodSwitchInfo,
 } from '../../periods/application/apply-period-switch.service';
 
 export interface CreateTransactionCommand {
+  /** Utilisateur qui crée la transaction (droit d'écriture sur le compte). */
+  userId: string;
   accountId: string;
   categoryId: string | null;
   date: Date;
@@ -28,15 +31,33 @@ export interface CreateTransactionResult {
 
 @Injectable()
 export class CreateTransactionUseCase {
+  private readonly logger = new Logger(CreateTransactionUseCase.name);
+
   constructor(
     private readonly transactionRepository: TransactionRepository,
     private readonly references: AccountReferencesService,
     private readonly periodSwitch: ApplyPeriodSwitchService,
+    private readonly writeAccess: TransferWriteAccessService,
   ) {}
 
   async execute(
     command: CreateTransactionCommand,
   ): Promise<CreateTransactionResult> {
+    // Droit d'écriture vérifié ici, avant toute écriture : la RLS seule ne suffit
+    // pas à garantir un refus explicite (403) pour un compte en lecture seule.
+    try {
+      await this.writeAccess.ensureCanWriteTo(
+        command.accountId,
+        command.userId,
+        {
+          notFound: 'Account not found',
+          forbidden: 'Write access to the account is required',
+        },
+      );
+    } catch (error) {
+      this.logVoiceEntry(command, 'refusal', 'account_not_writable');
+      throw error;
+    }
     await this.references.ensureReferences(command.accountId, command);
 
     const transaction = Transaction.create({
@@ -60,14 +81,29 @@ export class CreateTransactionUseCase {
       transactions: [transaction],
     });
     if (switched.written) {
+      this.logVoiceEntry(command, 'success');
       return {
         transaction: switched.transactions[0],
         periodSwitch: switched.periodSwitch,
       };
     }
-    return {
-      transaction: await this.transactionRepository.save(transaction),
-      periodSwitch: null,
-    };
+    const saved = await this.transactionRepository.save(transaction);
+    this.logVoiceEntry(command, 'success');
+    return { transaction: saved, periodSwitch: null };
+  }
+
+  /** Mesure de la saisie vocale : ni montant, ni libellé, ni nom de compte. */
+  private logVoiceEntry(
+    command: CreateTransactionCommand,
+    result: 'success' | 'refusal',
+    reason?: string,
+  ): void {
+    if (command.metadata?.source !== 'voice') return;
+    this.logger.log({
+      event: 'voice_entry',
+      phase: 'creation',
+      result,
+      reason,
+    });
   }
 }

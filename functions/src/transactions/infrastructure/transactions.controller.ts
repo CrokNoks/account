@@ -236,10 +236,12 @@ export class TransactionsController {
   async create(
     @Param('accountId') accountId: string,
     @Body() dto: CreateTransactionBodyDto,
+    @Request() req: AuthenticatedRequest,
   ): Promise<TransactionResponseDto> {
     const { transaction, periodSwitch } =
       await this.createTransactionUseCase.execute({
         ...dto,
+        userId: req.user.id,
         accountId,
         date: parseDateOnly(dto.date),
         amount: parseCents(dto.amount),

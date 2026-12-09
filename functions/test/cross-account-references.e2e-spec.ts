@@ -226,6 +226,14 @@ describe('Cross-account references (e2e)', () => {
             : null,
       ),
     );
+    // La création vérifie le droit d'écriture : le compte de l'URL est celui de l'appelant.
+    mocks.accounts.findById.mockResolvedValue(
+      new Account({
+        id: '00000000-0000-4000-8000-000000000101',
+        name: 'Courant',
+        ownerId: USER.id,
+      }),
+    );
     mocks.transactions.findById.mockResolvedValue(tx());
     mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([tx()]);
     mocks.smartRules.findAllByAccount.mockResolvedValue([]);

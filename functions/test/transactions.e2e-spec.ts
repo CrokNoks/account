@@ -4,6 +4,7 @@ import { App } from 'supertest/types';
 import { auth, createE2EApp, Mocks } from './e2e-app';
 import { Transaction } from '../src/transactions/domain/transaction.entity';
 import { Account } from '../src/accounts/domain/account.entity';
+import { AccountShare } from '../src/accounts/domain/account-share.entity';
 import { Period } from '../src/periods/domain/period.entity';
 import { ConflictError, ForbiddenError } from '../src/shared/domain/errors';
 import {
@@ -94,6 +95,60 @@ describe('Transactions routes (e2e)', () => {
         tagIds: [],
       });
       expect(mocks.transactions.save).toHaveBeenCalledTimes(1);
+    });
+
+    describe('write access to the account (CA6)', () => {
+      const ACCOUNT = '00000000-0000-4000-8000-000000000101';
+      const OTHER_OWNER = '00000000-0000-4000-8000-000000000999';
+      const sharedAccount = () =>
+        new Account({ id: ACCOUNT, name: 'Joint', ownerId: OTHER_OWNER });
+      const share = (permission: 'read' | 'write') => [
+        new AccountShare({
+          accountId: ACCOUNT,
+          userId: '00000000-0000-4000-8000-000000000106',
+          permission,
+        }),
+      ];
+
+      it('answers 403 and writes nothing for an account shared read-only', async () => {
+        mocks.accounts.findById.mockResolvedValue(sharedAccount());
+        mocks.shares.findAllByAccount.mockResolvedValue(share('read'));
+
+        await http()
+          .post(`/${ACCOUNT}/transactions`)
+          .set(auth())
+          .send({ ...body, metadata: { source: 'voice' } })
+          .expect(403);
+
+        expect(mocks.transactions.save).not.toHaveBeenCalled();
+      });
+
+      it('answers 403 and writes nothing for an account not shared with the user', async () => {
+        mocks.accounts.findById.mockResolvedValue(sharedAccount());
+        mocks.shares.findAllByAccount.mockResolvedValue([]);
+
+        await http()
+          .post(`/${ACCOUNT}/transactions`)
+          .set(auth())
+          .send(body)
+          .expect(403);
+
+        expect(mocks.transactions.save).not.toHaveBeenCalled();
+      });
+
+      it('creates on an account shared in write and keeps metadata.source', async () => {
+        mocks.accounts.findById.mockResolvedValue(sharedAccount());
+        mocks.shares.findAllByAccount.mockResolvedValue(share('write'));
+
+        const res = await http()
+          .post(`/${ACCOUNT}/transactions`)
+          .set(auth())
+          .send({ ...body, metadata: { source: 'voice' } })
+          .expect(201);
+
+        expect(res.body.metadata).toEqual({ source: 'voice' });
+        expect(res.body).toMatchObject({ reconciled: false, pending: false });
+      });
     });
 
     describe('body validation', () => {

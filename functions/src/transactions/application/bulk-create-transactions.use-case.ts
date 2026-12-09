@@ -12,7 +12,7 @@ import {
 
 export interface BulkCreateTransactionsCommand {
   accountId: string;
-  transactions: Array<Omit<CreateTransactionCommand, 'accountId'>>;
+  transactions: Array<Omit<CreateTransactionCommand, 'accountId' | 'userId'>>;
   /** Comptage de l'écran d'import, pour la mesure seulement (aucun effet sur l'écriture). */
   importStats?: { excluded: number; rechecked: number; closeFlagged: number };
 }

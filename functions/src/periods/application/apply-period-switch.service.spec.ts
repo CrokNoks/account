@@ -915,6 +915,29 @@ describe('ApplyPeriodSwitchService', () => {
       },
     );
 
+    it('saisie vocale : une dépense de 23,40 € proposée dans la catégorie déclencheuse, datée du jour, ne bascule pas et garde son marqueur', async () => {
+      const voice = tx('t1', {
+        amount: -2340n,
+        date: d('2026-12-01'),
+        metadata: { source: 'voice' },
+      });
+
+      const result = await service.process({
+        accountId: ACC,
+        mode: 'create',
+        transactions: [voice],
+      });
+
+      expect(result).toEqual({
+        transactions: [voice],
+        written: false,
+        periodSwitch: null,
+      });
+      expect(result.transactions[0].metadata).toEqual({ source: 'voice' });
+      expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
+      expect(skippedReasons()).toEqual(['non_positive']);
+    });
+
     it('pointage d’une paie à 0 : la date du jour est posée, dateChanged vrai, pas de bascule', async () => {
       recurring.findAllByAccount.mockResolvedValue([salaryRecurring]);
       const zero = tx('t1', {
