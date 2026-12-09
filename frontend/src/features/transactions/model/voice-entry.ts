@@ -1,4 +1,5 @@
 import { centsToInputString, parseAmountToCents } from '@/shared/lib/format';
+import { normalizeNotes } from './notes';
 import type { CreateTransactionCommand } from '../api/use-create-transaction';
 
 /** Compte visible de l'utilisateur. `permission` absente : propriétaire ou droit inconnu (l'API refuse alors en 403). */
@@ -26,6 +27,8 @@ export interface VoiceDraft {
   accountId: string;
   /** Non vide : plusieurs comptes cités, l'utilisateur choisit parmi eux. */
   accountChoices: string[];
+  /** Commentaire facultatif ajouté avant de valider. */
+  notes?: string;
 }
 
 export type AccountProblem = 'required' | 'read_only';
@@ -47,6 +50,7 @@ export function initialDraft(
     categoryId: analysis.categoryId ?? '',
     accountId,
     accountChoices: ambiguous ? analysis.accountCandidates : [],
+    notes: '',
   };
 }
 
@@ -78,6 +82,7 @@ export function recapProblem(draft: VoiceDraft, accounts: VoiceAccount[]): Recap
 export function toCreateCommand(draft: VoiceDraft, today: string): CreateTransactionCommand {
   const cents = readCents(draft.amount);
   if (cents === null) throw new Error('Unreadable amount');
+  const notes = normalizeNotes(draft.notes);
   return {
     accountId: draft.accountId,
     categoryId: draft.categoryId || null,
@@ -87,5 +92,6 @@ export function toCreateCommand(draft: VoiceDraft, today: string): CreateTransac
     reconciled: false,
     pending: false,
     metadata: { source: 'voice' },
+    ...(notes !== null && { notes }),
   };
 }

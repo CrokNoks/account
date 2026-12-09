@@ -1,5 +1,6 @@
 'use client';
 
+import { TransactionNotesLine } from './transaction-notes-line';
 import { Badge } from '@/components/ui/badge';
 import { tintedBadgeStyle } from '@/shared/lib/badge-color';
 import { CheckCircle2, Circle } from 'lucide-react';
@@ -99,6 +100,7 @@ export function TransactionMobileList({
                   </button>
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-bold lg:truncate max-lg:line-clamp-2 max-lg:break-words">{transaction.description}</span>
+                    <TransactionNotesLine notes={transaction.notes} />
                     <div className="flex items-center gap-2">
                       {transaction.categoryId && (
                         <Badge variant="outline" className="h-5 px-1.5 text-[10px] max-lg:text-xs py-0 text-foreground" style={tintedBadgeStyle(categories?.find(c => c.id === transaction.categoryId)?.color)}>

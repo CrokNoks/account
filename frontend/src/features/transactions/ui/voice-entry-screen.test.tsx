@@ -136,6 +136,17 @@ describe('Saisie vocale d’une dépense', () => {
     ]);
   });
 
+  it('commentaire (CA2) : saisi dans le récapitulatif, il est porté par l\'opération créée', () => {
+    render(<VoiceEntryScreen />);
+    type('23,40 Carrefour');
+    const notes = screen.getByLabelText('notes') as HTMLInputElement;
+    expect(notes.maxLength).toBe(200);
+    fireEvent.change(notes, { target: { value: 'ponctuel' } });
+    fireEvent.click(screen.getByText('confirm'));
+
+    expect(state.createCalls).toEqual([expect.objectContaining({ notes: 'ponctuel' })]);
+  });
+
   it('CA5 : sans compte cité ni compte actif, la confirmation reste bloquée jusqu’au choix', () => {
     state.activeAccountId = null;
     render(<VoiceEntryScreen />);

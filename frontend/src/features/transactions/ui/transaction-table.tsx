@@ -1,5 +1,6 @@
 'use client';
 
+import { TransactionNotesLine } from './transaction-notes-line';
 import { tintedBadgeStyle } from '@/shared/lib/badge-color';
 
 import { 
@@ -129,6 +130,7 @@ export function TransactionTable({
                   <div className="truncate max-w-full" title={transaction.description}>
                     <div className="flex flex-col gap-1">
                       <span className="truncate font-bold">{transaction.description}</span>
+                      <TransactionNotesLine notes={transaction.notes} />
                       <div className="flex gap-1 flex-wrap">
                         <AnomalyBadges marks={anomalyMarks?.[transaction.id]} t={t} />
                         {transaction.tagIds?.map(tagId => {

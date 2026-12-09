@@ -444,6 +444,8 @@
     "recap_title": "Récapitulatif",
     "amount": "Montant (€)",
     "label": "Libellé",
+    "notes": "Commentaire",
+    "notes_placeholder": "Un mot sur cette dépense (facultatif)",
     "category": "Catégorie",
     "no_category": "Sans catégorie",
     "account": "Compte",

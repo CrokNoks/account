@@ -95,6 +95,23 @@ describe('recapProblem', () => {
   });
 });
 
+describe('commentaire du récapitulatif (CA2)', () => {
+  const draft: VoiceDraft = { amount: '23,40', label: 'Carrefour', categoryId: '', accountId: 'a-perso', accountChoices: [] };
+
+  it('le brouillon initial a un commentaire vide', () => {
+    expect(initialDraft(analysis(), accounts, 'a-perso', 'fr').notes).toBe('');
+  });
+
+  it('la création porte le commentaire saisi, rogné', () => {
+    expect(toCreateCommand({ ...draft, notes: ' ponctuel ' }, '2026-12-09').notes).toBe('ponctuel');
+  });
+
+  it('sans commentaire, aucun champ notes n\'est envoyé', () => {
+    expect('notes' in toCreateCommand({ ...draft, notes: '  ' }, '2026-12-09')).toBe(false);
+    expect('notes' in toCreateCommand(draft, '2026-12-09')).toBe(false);
+  });
+});
+
 describe('toCreateCommand (CA7)', () => {
   const draft: VoiceDraft = {
     amount: '23,40',

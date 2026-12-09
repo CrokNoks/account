@@ -444,6 +444,8 @@
     "recap_title": "Summary",
     "amount": "Amount (€)",
     "label": "Label",
+    "notes": "Comment",
+    "notes_placeholder": "A word about this expense (optional)",
     "category": "Category",
     "no_category": "No category",
     "account": "Account",

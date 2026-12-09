@@ -14,6 +14,7 @@ import { todayInBusinessZone } from '@/shared/lib/date-only';
 import { useAnalyzeSpokenExpense, type SpokenRefusalReason } from '../api/use-analyze-spoken-expense';
 import { useCreateTransaction } from '../api/use-create-transaction';
 import { useSpeechRecognition } from '../model/use-speech-recognition';
+import { MAX_NOTES } from '../model/notes';
 import { initialDraft, recapProblem, toCreateCommand, type VoiceDraft } from '../model/voice-entry';
 
 const REFUSALS: SpokenRefusalReason[] = [
@@ -167,6 +168,16 @@ export function VoiceEntryScreen() {
               className="h-11"
               value={draft.label}
               onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            {t('notes')}
+            <Input
+              className="h-11"
+              maxLength={MAX_NOTES}
+              placeholder={t('notes_placeholder')}
+              value={draft.notes ?? ''}
+              onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">
