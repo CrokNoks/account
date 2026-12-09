@@ -287,6 +287,7 @@ export default function ImportTransactionsPage() {
             excluded: parsedData.filter(item => item.duplicateOf).length,
             rechecked: parsedData.filter(item => item.duplicateOf && !item.excluded).length,
             closeFlagged: parsedData.filter(item => item.nearOf).length,
+            voiceMatched: parsedData.filter(item => item.byVoice).length,
           }
         : undefined,
     }, {

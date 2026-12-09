@@ -12,7 +12,7 @@ export interface BulkCreateTransactionsData {
     reconciled?: boolean;
   }>;
   /** Counts from the import screen, for measurement only (numbers, no effect on the write). */
-  importStats?: { excluded: number; rechecked: number; closeFlagged: number };
+  importStats?: { excluded: number; rechecked: number; closeFlagged: number; voiceMatched?: number };
 }
 
 export function useBulkCreateTransactions() {

@@ -13,6 +13,8 @@ export interface ParsedTransaction {
   duplicateOf?: { date: string; description: string };
   /** Transaction of the account with the same amount a few days apart (flag only, the line stays checked). */
   nearOf?: { date: string; description: string };
+  /** Already present thanks to an unreconciled voice entry (label not compared). */
+  byVoice?: true;
 }
 
 export type ImportStep = 'upload' | 'mapping' | 'validation';

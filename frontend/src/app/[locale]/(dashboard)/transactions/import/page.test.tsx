@@ -628,10 +628,25 @@ describe('CSV import page : lignes déjà présentes', () => {
       { transactions: ImportedLine[]; importStats: unknown },
     ];
     expect(transactions.map((l) => l.description)).toEqual(['CB CAFE', 'CB BOULANGERIE PAUL', 'NOUVEAU']);
-    expect(importStats).toEqual({ excluded: 1, rechecked: 0, closeFlagged: 1 });
+    expect(importStats).toEqual({ excluded: 1, rechecked: 0, closeFlagged: 1, voiceMatched: 0 });
 
     bulkCreate.mock.calls[0][1].onSuccess();
     expect(toast.success).toHaveBeenCalledWith('3 transactions importées, 1 ligne ignorée, 1 ligne écartée (déjà présente)');
+  });
+
+  it('compte les lignes écartées grâce à une saisie vocale (voiceMatched) sans la pointer', async () => {
+    mockExisting([
+      { id: 'v1', date: '2026-11-26', description: 'Boulangerie', amount: '-850', pending: false, reconciled: false, metadata: { source: 'voice' } },
+    ]);
+    const confirm = await openValidation(csv);
+
+    expect(boxes().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'true', 'false']);
+    fireEvent.click(confirm);
+    const [{ transactions, importStats }] = bulkCreate.mock.calls[0] as [
+      { transactions: ImportedLine[]; importStats: unknown },
+    ];
+    expect(importStats).toEqual({ excluded: 1, rechecked: 0, closeFlagged: 0, voiceMatched: 1 });
+    expect(transactions.map((l) => l.description)).toEqual(['CB CAFE', 'CB CAFE', 'NOUVEAU']);
   });
 
   it('recocher une ligne décochée l envoie et la compte comme recochée', async () => {
@@ -643,7 +658,7 @@ describe('CSV import page : lignes déjà présentes', () => {
       { transactions: ImportedLine[]; importStats: unknown },
     ];
     expect(transactions).toHaveLength(4);
-    expect(importStats).toEqual({ excluded: 1, rechecked: 1, closeFlagged: 1 });
+    expect(importStats).toEqual({ excluded: 1, rechecked: 1, closeFlagged: 1, voiceMatched: 0 });
   });
 
   it('désactive la confirmation quand plus aucune ligne n est cochée', async () => {

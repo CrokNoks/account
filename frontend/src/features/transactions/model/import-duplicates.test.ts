@@ -149,6 +149,131 @@ describe('markImportRows : lignes proches', () => {
   });
 });
 
+describe('markImportRows : saisies vocales non rapprochées (CA8)', () => {
+  const voice = (id: string, date: string, description = 'Carrefour', amount = '-2340'): ExistingTransaction => ({
+    ...tx(id, date, description, amount),
+    reconciled: false,
+    metadata: { source: 'voice' },
+  });
+  const line = (id: string, date: string, description = 'CB CARREFOUR 0812', amount = '-2340') =>
+    row(id, date, description, amount);
+
+  it('une ligne de même montant à 0 jour est « déjà présente » même si le libellé diffère', () => {
+    const marks = markImportRows([line('a', '2026-12-08')], [voice('v', '2026-12-08')]);
+    expect(marks.a.duplicateOf).toEqual({ date: '2026-12-08', description: 'Carrefour' });
+    expect(marks.a.byVoice).toBe(true);
+  });
+
+  it('accepte 3 jours dans les deux sens, refuse 4', () => {
+    const at = (date: string) => markImportRows([line('a', date)], [voice('v', '2026-12-08')]).a;
+    expect(at('2026-12-11')?.byVoice).toBe(true);
+    expect(at('2026-12-05')?.byVoice).toBe(true);
+    expect(at('2026-12-12')).toBeUndefined();
+    expect(at('2026-12-04')).toBeUndefined();
+  });
+
+  it('exige le même montant', () => {
+    expect(markImportRows([line('a', '2026-12-08', 'X', '-2341')], [voice('v', '2026-12-08')])).toEqual({});
+  });
+
+  it('sans marqueur vocal (metadata absente ou autre source) : règle ordinaire', () => {
+    const plain = { ...voice('v', '2026-12-08'), metadata: undefined };
+    const other = { ...voice('v', '2026-12-08'), metadata: { source: 'other' } };
+    for (const t of [plain, other]) {
+      expect(markImportRows([line('a', '2026-12-08')], [t])).toEqual({});
+      const near = markImportRows([line('a', '2026-12-09')], [t]);
+      expect(near.a.nearOf).toBeDefined();
+      expect(near.a.duplicateOf).toBeUndefined();
+    }
+  });
+
+  it('une saisie vocale rapprochée ou sans information de rapprochement n est pas concernée', () => {
+    const reconciled = { ...voice('v', '2026-12-08'), reconciled: true };
+    const unknown = { ...voice('v', '2026-12-08'), reconciled: undefined };
+    for (const t of [reconciled, unknown]) {
+      expect(markImportRows([line('a', '2026-12-09')], [t]).a.byVoice).toBeUndefined();
+      expect(markImportRows([line('a', '2026-12-09')], [t]).a.nearOf).toBeDefined();
+      expect(markImportRows([line('a', '2026-12-08')], [t])).toEqual({});
+    }
+  });
+
+  it('ignore une saisie vocale pending', () => {
+    expect(markImportRows([line('a', '2026-12-08')], [{ ...voice('v', '2026-12-08'), pending: true }])).toEqual({});
+  });
+
+  it('une saisie n écarte qu une ligne : la première du fichier, l autre reste cochée et sans « proche »', () => {
+    const marks = markImportRows([line('a', '2026-12-08'), line('b', '2026-12-09')], [voice('v', '2026-12-08')]);
+    expect(marks.a.byVoice).toBe(true);
+    expect(marks.b).toBeUndefined();
+  });
+
+  it('2 saisies, 2 lignes : les deux décochées ; 2 saisies, 1 ligne : une seule saisie consommée', () => {
+    const two = [voice('v1', '2026-12-08'), voice('v2', '2026-12-08')];
+    expect(excludedIds(markImportRows([line('a', '2026-12-08'), line('b', '2026-12-08')], two))).toEqual(['a', 'b']);
+    // La deuxième saisie reste libre : une deuxième ligne la prend.
+    const one = markImportRows([line('a', '2026-12-08')], two);
+    expect(excludedIds(one)).toEqual(['a']);
+    expect(one.a.duplicateOf?.description).toBe('Carrefour');
+  });
+
+  it('prend la saisie la plus proche, à égalité la première de la base', () => {
+    const marks = markImportRows(
+      [line('a', '2026-12-09')],
+      [voice('far', '2026-12-11', 'Loin'), voice('near', '2026-12-08', 'Près')],
+    );
+    expect(marks.a.duplicateOf?.description).toBe('Près');
+    const tie = markImportRows(
+      [line('a', '2026-12-09')],
+      [voice('first', '2026-12-08', 'Première'), voice('second', '2026-12-10', 'Seconde')],
+    );
+    expect(tie.a.duplicateOf?.description).toBe('Première');
+  });
+
+  it('identique d abord : libellé identique le même jour = « déjà présente » sans byVoice', () => {
+    const marks = markImportRows([line('a', '2026-12-08', 'Café', '-250')], [voice('v', '2026-12-08', 'café', '-250')]);
+    expect(marks.a.duplicateOf).toBeDefined();
+    expect(marks.a.byVoice).toBeUndefined();
+  });
+
+  it('une saisie consommée par une ligne identique n écarte pas une autre ligne', () => {
+    const marks = markImportRows(
+      [line('l1', '2026-12-08', 'Carrefour'), line('l2', '2026-12-09', 'Autre')],
+      [voice('v', '2026-12-08', 'Carrefour')],
+    );
+    expect(marks.l1.byVoice).toBeUndefined();
+    expect(marks.l1.duplicateOf).toBeDefined();
+    expect(marks.l2).toBeUndefined();
+  });
+
+  it('une saisie prise n est plus proposée comme « proche » ; l ordinaire non plus pour une ligne déjà marquée', () => {
+    const marks = markImportRows(
+      [line('a', '2026-12-09')],
+      [voice('v', '2026-12-08'), tx('o', '2026-12-08', 'Ordinaire', '-2340')],
+    );
+    expect(marks.a.byVoice).toBe(true);
+    expect(marks.a.nearOf).toBeUndefined();
+  });
+
+  it('2 lignes, 1 saisie prise par la première : la seconde est proche de l ordinaire seulement', () => {
+    const marks = markImportRows(
+      [line('l1', '2026-12-08'), line('l2', '2026-12-10')],
+      [voice('v', '2026-12-08'), tx('o', '2026-12-08', 'Ordinaire', '-2340')],
+    );
+    expect(marks.l1.byVoice).toBe(true);
+    expect(marks.l2.nearOf?.description).toBe('Ordinaire');
+  });
+
+  it('ne compare jamais une ligne illisible', () => {
+    const marks = markImportRows([row('bad', '2026-12-08', 'X', '-2340', true), line('a', '2026-12-08')], [voice('v', '2026-12-08')]);
+    expect(marks.bad).toBeUndefined();
+    expect(marks.a.byVoice).toBe(true);
+  });
+
+  it('écart calculé en jours calendaires autour du changement d heure (28 -> 30 mars = 2)', () => {
+    expect(markImportRows([line('a', '2026-03-30')], [voice('v', '2026-03-28')]).a?.byVoice).toBe(true);
+  });
+});
+
 describe('windowForRows', () => {
   it('va de la première date moins 3 jours à la dernière plus 3 jours, lignes lisibles seulement', () => {
     expect(

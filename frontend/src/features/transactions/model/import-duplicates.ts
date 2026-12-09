@@ -24,6 +24,10 @@ export interface ExistingTransaction {
   description: string;
   amount: string;
   pending: boolean;
+  /** Absent : saisie vocale non éligible (prudence). */
+  reconciled?: boolean;
+  /** `source: 'voice'` identifie une saisie vocale. */
+  metadata?: { source?: string } | null;
 }
 
 export interface FoundTransaction {
@@ -34,6 +38,8 @@ export interface FoundTransaction {
 export interface ImportRowMark {
   duplicateOf?: FoundTransaction;
   nearOf?: FoundTransaction;
+  /** « Déjà présente » grâce à une saisie vocale non rapprochée (libellé non comparé). */
+  byVoice?: true;
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -74,6 +80,9 @@ export function windowForRows(rows: ImportRowToCompare[]): { startDate: string; 
  * Marques par id de ligne (les lignes sans marque sont absentes).
  * - identique : même jour, même montant, même libellé comparé. Chaque transaction de base ne « consomme »
  *   qu'une ligne, dans l'ordre du fichier ; les `pending` de la base sont ignorées.
+ * - vocale : ligne sans marque, même montant qu'une saisie vocale non rapprochée (`metadata.source = 'voice'`,
+ *   `reconciled === false`, non pending) à 0-3 jours d'écart dans les deux sens, libellé ignoré ; l'écart le plus
+ *   petit l'emporte (égalité : la première de la base). Chaque saisie n'écarte qu'une ligne. Jamais pointée ici.
  * - proche : même montant, 1 à 3 jours d'écart, parmi les transactions non consommées ; jamais pour une
  *   ligne déjà appariée à une identique.
  */
@@ -83,7 +92,13 @@ export function markImportRows(
 ): Record<string, ImportRowMark> {
   const base = existing
     .filter((t) => !t.pending)
-    .map((t) => ({ tx: t, day: dayNumber(t.date), label: comparableLabel(t.description), consumed: false }))
+    .map((t) => ({
+      tx: t,
+      day: dayNumber(t.date),
+      label: comparableLabel(t.description),
+      consumed: false,
+      voice: t.reconciled === false && t.metadata?.source === 'voice',
+    }))
     .filter((t) => !Number.isNaN(t.day));
   const marks: Record<string, ImportRowMark> = {};
   const readable = rows
@@ -96,6 +111,22 @@ export function markImportRows(
     if (found) {
       found.consumed = true;
       marks[row.id] = { duplicateOf: { date: found.tx.date, description: found.tx.description } };
+    }
+  }
+
+  for (const { row, day } of readable) {
+    if (marks[row.id]) continue;
+    let voiceMatch: (typeof base)[number] | null = null;
+    let voiceGap = Infinity;
+    for (const t of base) {
+      const gap = Math.abs(t.day - day);
+      if (!t.voice || t.consumed || t.tx.amount !== row.amount || gap > NEAR_DAYS || gap >= voiceGap) continue;
+      voiceMatch = t;
+      voiceGap = gap;
+    }
+    if (voiceMatch) {
+      voiceMatch.consumed = true;
+      marks[row.id] = { duplicateOf: { date: voiceMatch.tx.date, description: voiceMatch.tx.description }, byVoice: true };
     }
   }
 
