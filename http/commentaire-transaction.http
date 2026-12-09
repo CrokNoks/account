@@ -1,0 +1,175 @@
+# Commentaire d'une transaction (notes) : limite de 200, création, conservation à la modification, vidage, virement.
+# Lancement : npx httpyac send --all http/commentaire-transaction.http --var port=<PORT de l'API> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+@notes200 = {{ 'a'.repeat(200) }}
+@notes201 = {{ 'a'.repeat(201) }}
+
+### Utilisateur jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "commentaire-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur connecté
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "commentaire-autre-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "commentaire-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Second compte (virement)
+# @name account2
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "epargne-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### CA5 : 201 caractères refusés à la création
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-01", "description": "Trop long", "amount": "-100", "notes": "{{notes201}}" }
+
+?? status == 400
+
+### CA1 : création avec un commentaire de 200 caractères (limite acceptée)
+# @name long
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-01", "description": "Limite", "amount": "-100", "notes": "{{notes200}}" }
+
+?? status == 201
+
+### CA1 : création avec un commentaire
+# @name tx
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-01", "description": "Courses", "amount": "-1250", "notes": "ponctuel" }
+
+?? status == 201
+?? js response.parsedBody.notes == ponctuel
+
+### CA6 : modifier un autre champ sans notes conserve le commentaire
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "description": "Courses du samedi" }
+
+?? status == 200
+?? js response.parsedBody.description == Courses du samedi
+?? js response.parsedBody.notes == ponctuel
+
+### CA5 : modification avec 201 caractères refusée, commentaire intact
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "notes": "{{notes201}}" }
+
+?? status == 400
+
+### CA3 : modification du commentaire
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "notes": "c'est bon" }
+
+?? status == 200
+?? js response.parsedBody.notes == c'est bon
+
+### CA7 : la recherche texte retrouve l'opération par son commentaire
+GET {{baseUrl}}/{{account.id}}/transactions?search=bon
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? body contains "id":"{{tx.id}}"
+
+### CA3 : vidage explicite du commentaire (notes: null)
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "notes": null }
+
+?? status == 200
+?? js response.parsedBody.notes == null
+
+### Un autre utilisateur ne peut pas modifier le commentaire
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "notes": "intrus" }
+
+?? status >= 403
+
+### Anonyme : refusé
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{tx.id}}
+Content-Type: application/json
+
+{ "notes": "anonyme" }
+
+?? status == 401
+
+### Virement
+# @name transfer
+POST {{baseUrl}}/{{account.id}}/transactions/transfer
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "destinationAccountId": "{{account2.id}}", "date": "2026-12-02", "description": "Virement", "amount": "5000" }
+
+?? status == 201
+
+### Virement : liste du compte source
+# @name sourceList
+GET {{baseUrl}}/{{account.id}}/transactions?search=Virement
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+
+### Virement : commentaire modifiable sur un côté, l'autre côté n'est pas touché
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{sourceList.data[0].id}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "notes": "avance loyer" }
+
+?? status == 200
+?? js response.parsedBody.notes == avance loyer
+
+### Virement : l'autre côté n'a pas reçu le commentaire
+GET {{baseUrl}}/{{account2.id}}/transactions?search=Virement
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+?? js response.parsedBody.data[0].notes == null

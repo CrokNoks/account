@@ -273,6 +273,22 @@ describe('UpdateTransactionUseCase', () => {
       expect(t.id).toBe(existing.id);
     });
 
+    it("commentaire : absent ou undefined le conserve, null ou vide l'efface, un texte le remplace", async () => {
+      const withNotes = new Transaction({ ...existing, notes: 'ponctuel' });
+      repository.findById.mockResolvedValue(withNotes);
+
+      expect((await run({ description: 'Autre' })).transaction.notes).toBe(
+        'ponctuel',
+      );
+      expect((await run({ notes: undefined })).transaction.notes).toBe(
+        'ponctuel',
+      );
+      expect((await run({ notes: null })).transaction.notes).toBeNull();
+      expect((await run({ notes: "c'est bon" })).transaction.notes).toBe(
+        "c'est bon",
+      );
+    });
+
     it('date et montant fournis remplacent les existants', async () => {
       const date = new Date('2026-12-01T00:00:00.000Z');
       const result = await run({ date, amount: BigInt(-1234) });

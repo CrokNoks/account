@@ -938,6 +938,23 @@ describe('Request body validation (e2e)', () => {
         { description: long(1001) },
       ],
       [
+        'transaction notes',
+        'post',
+        `/${acc}/transactions`,
+        {
+          date: '2026-03-01',
+          description: 'x',
+          amount: '-100',
+          notes: long(201),
+        },
+      ],
+      [
+        'transaction notes',
+        'patch',
+        `/${acc}/transactions/${tx}`,
+        { notes: long(201) },
+      ],
+      [
         'recurring description',
         'post',
         `/${acc}/recurring`,

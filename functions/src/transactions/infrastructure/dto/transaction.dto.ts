@@ -19,6 +19,10 @@ import { IsCalendarDate } from '../../../shared/infrastructure/is-calendar-date.
 // bancaires multi-lignes (jusqu'à ~350 caractères constatés) avec de la marge.
 export const MAX_TRANSACTION_DESCRIPTION = 1000;
 
+// Commentaire (`notes`) : un mot court, 200 caractères. Posée sur l'API (colonne `text` sans plafond) ;
+// un commentaire plus ancien et plus long reste lisible mais doit être raccourci pour être réenregistré.
+export const MAX_TRANSACTION_NOTES = 200;
+
 export class CreateTransactionDto {
   @IsOptional()
   @IsString()
@@ -59,6 +63,7 @@ export class CreateTransactionDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_TRANSACTION_NOTES)
   @ApiProperty({ description: 'Notes', required: false })
   notes?: string;
 
