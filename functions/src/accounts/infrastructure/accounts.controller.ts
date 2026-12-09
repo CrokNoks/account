@@ -223,16 +223,33 @@ export class AccountsController {
   @ApiOperation({ summary: 'Get all accounts for the authenticated user' })
   @ApiResponse({ status: 200, description: 'List of accounts.' })
   @ApiResponse({ status: 401, description: 'Unauthorized.' })
-  async findAll() {
+  async findAll(@Request() req: AuthenticatedRequest) {
     const accounts = await this.getAccountsUseCase.execute();
 
-    return accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      ownerId: account.ownerId,
-      initialBalance: account.initialBalance.toString(),
-      createdAt: account.createdAt.toISOString(),
-      updatedAt: account.updatedAt.toISOString(),
-    }));
+    return Promise.all(
+      accounts.map(async (account) => ({
+        id: account.id,
+        name: account.name,
+        ownerId: account.ownerId,
+        initialBalance: account.initialBalance.toString(),
+        createdAt: account.createdAt.toISOString(),
+        updatedAt: account.updatedAt.toISOString(),
+        permission: await this.permissionOf(account, req.user.id),
+      })),
+    );
+  }
+
+  /** Droit de l'appelant sur le compte : propriétaire, sinon son partage ; `read` par prudence. */
+  private async permissionOf(
+    account: { id: string; ownerId: string },
+    userId: string,
+  ): Promise<'owner' | 'write' | 'read'> {
+    if (account.ownerId === userId) return 'owner';
+    const shares = await this.accountShareRepository.findAllByAccount(
+      account.id,
+    );
+    return shares.find((s) => s.userId === userId)?.permission === 'write'
+      ? 'write'
+      : 'read';
   }
 }

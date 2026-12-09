@@ -62,6 +62,36 @@ describe('Accounts and sharing routes (e2e)', () => {
     ]);
   });
 
+  it('GET /accounts tells the caller permission on each account (owner, write, read)', async () => {
+    const other = '00000000-0000-4000-8000-000000000104';
+    const shared = (id: string) =>
+      new Account({ id, name: id, ownerId: other });
+    mocks.accounts.findAllForUser.mockResolvedValue([
+      account(),
+      shared('00000000-0000-4000-8000-000000000201'),
+      shared('00000000-0000-4000-8000-000000000202'),
+      shared('00000000-0000-4000-8000-000000000203'),
+    ]);
+    mocks.shares.findAllByAccount.mockImplementation((id: string) =>
+      Promise.resolve(
+        id.endsWith('201')
+          ? [{ userId: USER.id, permission: 'write' }]
+          : id.endsWith('202')
+            ? [
+                { userId: other, permission: 'write' },
+                { userId: USER.id, permission: 'read' },
+              ]
+            : [],
+      ),
+    );
+
+    const res = await http().get('/accounts').set(auth()).expect(200);
+
+    expect(
+      (res.body as Array<{ permission: string }>).map((a) => a.permission),
+    ).toEqual(['owner', 'write', 'read', 'read']);
+  });
+
   it('PATCH /accounts/:id updates the initial balance and keeps the owner', async () => {
     const res = await http()
       .patch('/accounts/00000000-0000-4000-8000-000000000101')
