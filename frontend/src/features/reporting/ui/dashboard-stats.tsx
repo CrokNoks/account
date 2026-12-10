@@ -1,6 +1,7 @@
 'use client';
 
 import { Card } from "@/components/ui/card";
+import { FigureTile } from "@/components/ui/figure-tile";
 import { usePresentAmount } from "../lib/signed-amount";
 import { useAccountStore } from "@/features/accounts/model/use-account-store";
 import { useReportingStats } from "../api/use-reporting-stats";
@@ -47,18 +48,8 @@ export function BalanceBar() {
         {/* Mobile, période active : En banque et À venir en tête, en gros ; le prévu passe dessous, en plus petit. */}
         {!closed && (
         <div className="lg:hidden grid grid-cols-2 gap-3 mb-1">
-          <div data-testid="balance-bank-mobile" className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">{t('bank_title')}</p>
-            <p data-amount className={cn("max-lg:text-2xl font-black tracking-tight tabular-nums whitespace-nowrap", present(stats.realBankBalance, 'balance').className)}>
-              {present(stats.realBankBalance, 'balance').text}
-            </p>
-          </div>
-          <div data-testid="balance-upcoming-mobile" className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">{t('upcoming_title')}</p>
-            <p data-amount className={cn("max-lg:text-2xl font-black tracking-tight tabular-nums whitespace-nowrap", present(stats.upcomingBalance, 'balance').className)}>
-              {present(stats.upcomingBalance, 'balance').text}
-            </p>
-          </div>
+          <FigureTile testId="balance-bank-mobile" label={t('bank_title')} value={present(stats.realBankBalance, 'balance').text} amountClassName={present(stats.realBankBalance, 'balance').className} />
+          <FigureTile testId="balance-upcoming-mobile" label={t('upcoming_title')} value={present(stats.upcomingBalance, 'balance').text} amountClassName={present(stats.upcomingBalance, 'balance').className} />
         </div>
         )}
         <div data-testid="balance-forecast">
@@ -80,22 +71,8 @@ export function BalanceBar() {
         {/* Bureau : petits soldes à droite du prévu (sur mobile, ils sont en tête, plus haut). */}
         {!closed && (
         <div className="max-lg:hidden flex gap-8">
-          <div data-testid="balance-bank">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t('bank_title')}
-            </p>
-            <p className={cn("text-lg font-black tracking-tight", present(stats.realBankBalance, 'balance').className)}>
-              {present(stats.realBankBalance, 'balance').text}
-            </p>
-          </div>
-          <div data-testid="balance-upcoming">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t('upcoming_title')}
-            </p>
-            <p className={cn("text-lg font-black tracking-tight", present(stats.upcomingBalance, 'balance').className)}>
-              {present(stats.upcomingBalance, 'balance').text}
-            </p>
-          </div>
+          <FigureTile testId="balance-bank" label={t('bank_title')} value={present(stats.realBankBalance, 'balance').text} amountClassName={present(stats.realBankBalance, 'balance').className} />
+          <FigureTile testId="balance-upcoming" label={t('upcoming_title')} value={present(stats.upcomingBalance, 'balance').text} amountClassName={present(stats.upcomingBalance, 'balance').className} />
         </div>
         )}
         </div>

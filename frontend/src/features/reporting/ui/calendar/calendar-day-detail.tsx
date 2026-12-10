@@ -9,6 +9,7 @@ import {
   SheetHeader, 
   SheetTitle,
 } from "@/components/ui/sheet";
+import { FigureTile } from '@/components/ui/figure-tile';
 import { Badge } from '@/components/ui/badge';
 import { useFormatSignedAmount } from '../../lib/signed-amount';
 import { cn } from '@/lib/utils';
@@ -50,18 +51,13 @@ export function CalendarDayDetail({
             </SheetHeader>
             <div className="p-6 space-y-6">
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl border bg-muted/10 space-y-1">
-                  <span className="text-[10px] max-lg:text-xs font-bold text-muted-foreground uppercase">{t('day_balance')}</span>
-                  <div className={cn("text-xl font-black font-mono tabular-nums", dayTotal > BigInt(0) && "text-primary")}>
-                    {formatSignedAmount(dayTotal)}
-                  </div>
-                </div>
-                <div className="p-4 rounded-xl border bg-muted/10 space-y-1">
-                  <span className="text-[10px] max-lg:text-xs font-bold text-muted-foreground uppercase">{t('operations')}</span>
-                  <div className="text-xl font-black">
-                    {dayEvents.length}
-                  </div>
-                </div>
+                <FigureTile
+                  className="p-4 rounded-xl border bg-muted/10"
+                  label={t('day_balance')}
+                  value={formatSignedAmount(dayTotal)}
+                  amountClassName={cn("text-lg", dayTotal > BigInt(0) && "text-primary")}
+                />
+                <FigureTile className="p-4 rounded-xl border bg-muted/10" label={t('operations')} value={dayEvents.length} />
               </div>
 
               <div className="space-y-3">

@@ -225,7 +225,8 @@ describe('Barre des soldes', () => {
         const bank = mobile('balance-bank-mobile');
         const forecast = mobile('balance-forecast');
         expect(bank.compareDocumentPosition(forecast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        const size = (el: Element) => /max-lg:text-(xs|sm|base|lg|xl|2xl|3xl|4xl)/.exec(el.className)![1];
+        const sizes = '(xs|sm|base|lg|xl|2xl|3xl|4xl)';
+        const size = (el: Element) => (new RegExp(`max-lg:text-${sizes}`).exec(el.className) ?? new RegExp(`(?<![:\\w-])text-${sizes}`).exec(el.className))![1];
         const order = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl'];
         const forecastSize = order.indexOf(size(forecast.querySelector('[data-amount]')!));
         expect(order.indexOf(size(amount('balance-bank-mobile')))).toBeGreaterThan(forecastSize);

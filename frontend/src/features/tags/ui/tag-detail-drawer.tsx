@@ -13,6 +13,7 @@ import {
 import { formatPercent } from '@/shared/lib/format';
 import { useFormatCurrency } from '@/shared/lib/use-format-currency';
 import { usePresentAmount } from '@/features/reporting/lib/signed-amount';
+import { FigureTile } from '@/components/ui/figure-tile';
 import { Progress } from '@/components/ui/progress';
 import { formatShortDate } from '@/shared/lib/date-only';
 import { Receipt, BarChart3, List } from 'lucide-react';
@@ -71,27 +72,17 @@ export function TagDetailDrawer() {
             <>
               {/* Summary Stats */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl border bg-card shadow-sm space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <BarChart3 className="w-3 h-3" />
-                    {t('total_net')}
-                  </div>
-                  <div className={cn(
-                    "text-xl font-bold",
-                    present(details.summary.totalAmount, 'balance').className
-                  )}>
-                    {present(details.summary.totalAmount, 'balance').text}
-                  </div>
-                </div>
-                <div className="p-4 rounded-xl border bg-card shadow-sm space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <Receipt className="w-3 h-3" />
-                    {t('operations')}
-                  </div>
-                  <div className="text-xl font-bold">
-                    {details.summary.transactionCount}
-                  </div>
-                </div>
+                <FigureTile
+                  className="p-4 rounded-xl border bg-card shadow-sm"
+                  label={<><BarChart3 className="w-3 h-3" />{t('total_net')}</>}
+                  value={present(details.summary.totalAmount, 'balance').text}
+                  amountClassName={cn('text-lg', present(details.summary.totalAmount, 'balance').className)}
+                />
+                <FigureTile
+                  className="p-4 rounded-xl border bg-card shadow-sm"
+                  label={<><Receipt className="w-3 h-3" />{t('operations')}</>}
+                  value={details.summary.transactionCount}
+                />
               </div>
 
               {/* Category Breakdown */}

@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { FigureTile } from '@/components/ui/figure-tile';
 import { usePresentAmount } from '@/features/reporting/lib/signed-amount';
 import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import { useReportingStats } from '@/features/reporting/api/use-reporting-stats';
@@ -24,26 +24,16 @@ export function OperationsBalances({ hasPeriod }: { hasPeriod: boolean }) {
   if (isLoading || !stats) return <div className="h-20 bg-muted animate-pulse rounded-xl border-2" />;
 
   return (
-    <Card className="border-2 shadow-sm p-4 max-lg:p-3 flex flex-row flex-wrap gap-x-8 gap-y-3 max-lg:justify-between">
-      <div data-testid="balance-bank">
-        <p className="text-sm font-medium text-muted-foreground">{t('bank')}</p>
-        <p className={cn('text-lg max-lg:text-xl font-black tracking-tight', present(stats.realBankBalance, 'balance').className)}>
-          {present(stats.realBankBalance, 'balance').text}
-        </p>
-      </div>
-      <div data-testid="balance-upcoming">
-        <p className="text-sm font-medium text-muted-foreground">{t('upcoming')}</p>
-        <p className={cn('text-lg max-lg:text-xl font-black tracking-tight', present(stats.upcomingBalance, 'balance').className)}>
-          {present(stats.upcomingBalance, 'balance').text}
-        </p>
-      </div>
-      <div data-testid="balance-to-reconcile">
-        <p className="text-sm font-medium text-muted-foreground">{t('to_reconcile')}</p>
-        <p className={cn('text-lg max-lg:text-xl font-black tracking-tight', present(stats.cardTotal, 'balance').className)}>
-          {present(stats.cardTotal, 'balance').text}
-        </p>
-        <p className="text-xs text-muted-foreground">{t('to_reconcile_count', { count: stats.cardCount })}</p>
-      </div>
+    <Card className="border-2 shadow-sm p-4 max-lg:p-3 grid grid-cols-2 gap-3 lg:flex lg:flex-row lg:flex-wrap lg:gap-x-8 lg:gap-y-3">
+      <FigureTile testId="balance-bank" label={t('bank')} value={present(stats.realBankBalance, 'balance').text} amountClassName={present(stats.realBankBalance, 'balance').className} />
+      <FigureTile testId="balance-upcoming" label={t('upcoming')} value={present(stats.upcomingBalance, 'balance').text} amountClassName={present(stats.upcomingBalance, 'balance').className} />
+      <FigureTile
+        testId="balance-to-reconcile"
+        label={t('to_reconcile')}
+        value={present(stats.cardTotal, 'balance').text}
+        amountClassName={present(stats.cardTotal, 'balance').className}
+        subtext={t('to_reconcile_count', { count: stats.cardCount })}
+      />
     </Card>
   );
 }
