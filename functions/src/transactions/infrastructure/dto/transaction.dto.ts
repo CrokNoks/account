@@ -81,6 +81,18 @@ export class CreateTransactionDto {
     type: [String],
   })
   tagIds?: string[];
+
+  // Récurrente réglée par la transaction : le serveur pose le lien et l'échéance d'origine.
+  // Création : absent ou null = aucun rattachement. Modification : absent = inchangé, null = détacher.
+  @IsOptional()
+  @IsUUID()
+  @ApiProperty({
+    description:
+      'Recurring transaction settled by this transaction (null on update: detach)',
+    required: false,
+    nullable: true,
+  })
+  recurringId?: string | null;
 }
 
 // accountId vient de l'URL, jamais du body.

@@ -3,6 +3,7 @@ import { TransactionRepository } from '../domain/transaction.repository.interfac
 import { Transaction } from '../domain/transaction.entity';
 import { AccountReferencesService } from '../../shared/application/account-references.service';
 import { TransferWriteAccessService } from './transfer-write-access.service';
+import { RecurringAttachmentService } from './recurring-attachment.service';
 import {
   ApplyPeriodSwitchService,
   PeriodSwitchInfo,
@@ -21,6 +22,8 @@ export interface CreateTransactionCommand {
   notes?: string | null;
   metadata?: Record<string, any>;
   tagIds?: string[];
+  /** Récurrente dont la transaction règle l'occurrence la plus proche de sa date (absent ou null : aucune). */
+  recurringId?: string | null;
 }
 
 export interface CreateTransactionResult {
@@ -38,6 +41,7 @@ export class CreateTransactionUseCase {
     private readonly references: AccountReferencesService,
     private readonly periodSwitch: ApplyPeriodSwitchService,
     private readonly writeAccess: TransferWriteAccessService,
+    private readonly attachment: RecurringAttachmentService,
   ) {}
 
   async execute(
@@ -60,6 +64,22 @@ export class CreateTransactionUseCase {
     }
     await this.references.ensureReferences(command.accountId, command);
 
+    // Rattachement : lien + échéance d'origine fusionnés dans `metadata`, et pending de la même
+    // occurrence à supprimer dans la même écriture que la transaction.
+    let metadata = command.metadata || {};
+    let removePendingIds: string[] = [];
+    if (command.recurringId) {
+      const attached = await this.attachment.attach({
+        accountId: command.accountId,
+        recurringId: command.recurringId,
+        categoryId: command.categoryId,
+        date: command.date,
+        metadata,
+      });
+      metadata = attached.metadata;
+      removePendingIds = attached.removePendingIds;
+    }
+
     const transaction = Transaction.create({
       accountId: command.accountId,
       categoryId: command.categoryId,
@@ -67,7 +87,7 @@ export class CreateTransactionUseCase {
       description: command.description,
       amount: command.amount,
       notes: command.notes,
-      metadata: command.metadata || {},
+      metadata,
       reconciled: command.reconciled ?? false,
       pending: command.pending ?? false,
       tagIds: command.tagIds || [],
@@ -79,6 +99,7 @@ export class CreateTransactionUseCase {
       accountId: command.accountId,
       mode: 'create',
       transactions: [transaction],
+      removePendingIds,
     });
     if (switched.written) {
       this.logVoiceEntry(command, 'success');
@@ -87,7 +108,13 @@ export class CreateTransactionUseCase {
         periodSwitch: switched.periodSwitch,
       };
     }
-    const saved = await this.transactionRepository.save(transaction);
+    const saved =
+      removePendingIds.length > 0
+        ? await this.transactionRepository.saveRemovingPending(
+            transaction,
+            removePendingIds,
+          )
+        : await this.transactionRepository.save(transaction);
     this.logVoiceEntry(command, 'success');
     return { transaction: saved, periodSwitch: null };
   }

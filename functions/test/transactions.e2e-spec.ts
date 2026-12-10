@@ -6,6 +6,7 @@ import { Transaction } from '../src/transactions/domain/transaction.entity';
 import { Account } from '../src/accounts/domain/account.entity';
 import { AccountShare } from '../src/accounts/domain/account-share.entity';
 import { Period } from '../src/periods/domain/period.entity';
+import { RecurringTransaction } from '../src/recurring/domain/recurring-transaction.entity';
 import { ConflictError, ForbiddenError } from '../src/shared/domain/errors';
 import {
   addDaysDateOnly,
@@ -146,7 +147,9 @@ describe('Transactions routes (e2e)', () => {
           .send({ ...body, metadata: { source: 'voice' } })
           .expect(201);
 
-        expect(res.body.metadata).toEqual({ source: 'voice' });
+        expect((res.body as { metadata: unknown }).metadata).toEqual({
+          source: 'voice',
+        });
         expect(res.body).toMatchObject({ reconciled: false, pending: false });
       });
     });
@@ -1794,6 +1797,215 @@ describe('Transactions routes (e2e)', () => {
         .expect(201);
 
       expect(body(res).periodSwitch).toBeUndefined();
+    });
+  });
+
+  describe('rattachement à une récurrente', () => {
+    const ACCOUNT = '00000000-0000-4000-8000-000000000101';
+    const CATEGORY = '00000000-0000-4000-8000-000000000012';
+    const RECURRING = '00000000-0000-4000-8000-0000000000a1';
+    const TX = '00000000-0000-4000-8000-0000000000b1';
+    const PENDING = '00000000-0000-4000-8000-0000000000b2';
+    const OTHER_OWNER = '00000000-0000-4000-8000-000000000999';
+    const rent = (over: Record<string, unknown> = {}) =>
+      new RecurringTransaction({
+        id: RECURRING,
+        accountId: ACCOUNT,
+        categoryId: CATEGORY,
+        description: 'Loyer',
+        amount: BigInt(-80000),
+        dayOfMonth: 5,
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-01'),
+        ...over,
+      });
+    const post = (extra: Record<string, unknown> = {}) =>
+      http()
+        .post(`/${ACCOUNT}/transactions`)
+        .set(auth())
+        .send({
+          date: '2026-12-04',
+          description: 'Loyer décembre',
+          amount: '-80000',
+          categoryId: CATEGORY,
+          recurringId: RECURRING,
+          ...extra,
+        });
+
+    beforeEach(() => {
+      mocks.transactions.saveRemovingPending.mockImplementation((t: unknown) =>
+        Promise.resolve(t),
+      );
+      mocks.recurring.findById.mockResolvedValue(rent());
+      mocks.categories.findById.mockResolvedValue({
+        id: CATEGORY,
+        accountId: ACCOUNT,
+      });
+      mocks.periods.findAllByAccount.mockResolvedValue([
+        Period.create({
+          accountId: ACCOUNT,
+          startDate: new Date('2026-11-25'),
+          endDate: new Date('2026-12-24'),
+          isActive: true,
+        }),
+      ]);
+      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
+        tx(PENDING, {
+          date: new Date('2026-12-05'),
+          pending: true,
+          metadata: {
+            source: 'recurring',
+            recurringId: RECURRING,
+            dueDate: '2026-12-05',
+          },
+        }),
+      ]);
+    });
+
+    it('POST : pose le lien et l’échéance, supprime la pending dans la même écriture', async () => {
+      const res = await post().expect(201);
+
+      expect(mocks.transactions.save).not.toHaveBeenCalled();
+      expect(mocks.transactions.saveRemovingPending).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          mocks.transactions.saveRemovingPending.mock.calls as unknown[][]
+        )[0][1],
+      ).toEqual([PENDING]);
+      expect(res.body).toMatchObject({
+        metadata: { recurringId: RECURRING, dueDate: '2026-12-05' },
+      });
+    });
+
+    it('POST : recurringId qui n’est pas un uuid : 400 sans écriture', async () => {
+      await post({ recurringId: 'pas-un-uuid' }).expect(400);
+      expect(mocks.transactions.save).not.toHaveBeenCalled();
+      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+    });
+
+    it('POST : récurrente d’une autre catégorie : 400 sans écriture', async () => {
+      mocks.recurring.findById.mockResolvedValue(rent({ categoryId: null }));
+      await post().expect(400);
+      expect(mocks.transactions.save).not.toHaveBeenCalled();
+      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+    });
+
+    it('POST : récurrente d’un autre compte ou inconnue : 400 sans écriture', async () => {
+      mocks.recurring.findById.mockResolvedValueOnce(
+        rent({ accountId: '00000000-0000-4000-8000-000000000777' }),
+      );
+      await post().expect(400);
+      mocks.recurring.findById.mockResolvedValueOnce(null);
+      await post().expect(400);
+      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+    });
+
+    it('POST : compte en lecture seule : 403 sans écriture', async () => {
+      mocks.accounts.findById.mockResolvedValue(
+        new Account({ id: ACCOUNT, name: 'Joint', ownerId: OTHER_OWNER }),
+      );
+      mocks.shares.findAllByAccount.mockResolvedValue([
+        new AccountShare({
+          accountId: ACCOUNT,
+          userId: '00000000-0000-4000-8000-000000000106',
+          permission: 'read',
+        }),
+      ]);
+      await post().expect(403);
+      expect(mocks.transactions.save).not.toHaveBeenCalled();
+      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+    });
+
+    describe('PATCH', () => {
+      const patch = (body: Record<string, unknown>) =>
+        http().patch(`/${ACCOUNT}/transactions/${TX}`).set(auth()).send(body);
+
+      beforeEach(() => {
+        mocks.transactions.findById.mockResolvedValue(
+          tx(TX, {
+            date: new Date('2026-12-04'),
+            metadata: { source: 'manual' },
+          }),
+        );
+      });
+
+      it('rattache : lien fusionné et pending supprimée en une écriture', async () => {
+        const res = await patch({ recurringId: RECURRING }).expect(200);
+
+        expect(mocks.transactions.save).not.toHaveBeenCalled();
+        expect(mocks.transactions.saveRemovingPending).toHaveBeenCalledTimes(1);
+        expect((res.body as { metadata: unknown }).metadata).toEqual({
+          source: 'manual',
+          recurringId: RECURRING,
+          dueDate: '2026-12-05',
+        });
+      });
+
+      it('détache avec null : lien et échéance retirés, rien supprimé', async () => {
+        mocks.transactions.findById.mockResolvedValue(
+          tx(TX, {
+            metadata: {
+              source: 'manual',
+              recurringId: RECURRING,
+              dueDate: '2026-12-05',
+            },
+          }),
+        );
+        const res = await patch({ recurringId: null }).expect(200);
+
+        expect((res.body as { metadata: unknown }).metadata).toEqual({
+          source: 'manual',
+        });
+        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+      });
+
+      it('absent : le lien existant ne bouge pas', async () => {
+        const linked = {
+          source: 'manual',
+          recurringId: RECURRING,
+          dueDate: '2026-12-05',
+        };
+        mocks.transactions.findById.mockResolvedValue(
+          tx(TX, { metadata: linked }),
+        );
+        const res = await patch({ description: 'Autre' }).expect(200);
+
+        expect((res.body as { metadata: unknown }).metadata).toEqual(linked);
+        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+      });
+
+      it('catégorie changée sur une transaction rattachée sans détacher : 400 sans écriture', async () => {
+        mocks.transactions.findById.mockResolvedValue(
+          tx(TX, {
+            metadata: { recurringId: RECURRING, dueDate: '2026-12-05' },
+          }),
+        );
+        mocks.categories.findById.mockResolvedValue({
+          id: '00000000-0000-4000-8000-000000000013',
+          accountId: ACCOUNT,
+        });
+        await patch({
+          categoryId: '00000000-0000-4000-8000-000000000013',
+        }).expect(400);
+        expect(mocks.transactions.save).not.toHaveBeenCalled();
+        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+      });
+
+      it('compte en lecture seule : 403 sans écriture', async () => {
+        mocks.accounts.findById.mockResolvedValue(
+          new Account({ id: ACCOUNT, name: 'Joint', ownerId: OTHER_OWNER }),
+        );
+        mocks.shares.findAllByAccount.mockResolvedValue([
+          new AccountShare({
+            accountId: ACCOUNT,
+            userId: '00000000-0000-4000-8000-000000000106',
+            permission: 'read',
+          }),
+        ]);
+        await patch({ recurringId: RECURRING }).expect(403);
+        expect(mocks.transactions.save).not.toHaveBeenCalled();
+        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
+      });
     });
   });
 });

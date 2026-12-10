@@ -1,0 +1,420 @@
+# Rattacher une transaction à une récurrente (création et modification) : recurringId sur POST/PATCH /:accountId/transactions.
+# Lancement : npx httpyac send --all http/rattacher-a-une-recurrente.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+# Dates relatives à aujourd'hui : période du mois civil courant, récurrentes les 15, 20 et 25, saisie la veille de l'échéance.
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+{{
+  const now = new Date();
+  const y = now.getUTCFullYear(), m = now.getUTCMonth();
+  const iso = (day) => new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
+  exports.start = iso(1);
+  exports.end = new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
+  exports.d14 = iso(14); exports.d15 = iso(15);
+  exports.d19 = iso(19); exports.d20 = iso(20);
+  exports.d24 = iso(24); exports.d25 = iso(25);
+}}
+
+### Propriétaire jetable
+# @name owner
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "rattache-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Lecteur (compte partagé en lecture seule)
+# @name reader
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "rattache-lecteur-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur sans accès
+# @name stranger
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "rattache-autre-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "rattache-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Second compte du propriétaire (récurrente d'un autre compte)
+# @name account2
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "rattache-bis-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### Partage en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### Catégorie Loyer
+# @name catLoyer
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Loyer", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Catégorie Loisirs
+# @name catLoisirs
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Loisirs", "color": "#445566", "type": "expense" }
+
+?? status == 201
+
+### Catégorie du second compte
+# @name catBis
+POST {{baseUrl}}/{{account2.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Loyer bis", "color": "#778899", "type": "expense" }
+
+?? status == 201
+
+### Récurrente Loyer (le 15, catégorie Loyer) : rattachée à la création
+# @name recLoyer
+POST {{baseUrl}}/{{account.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoyer.id}}", "description": "Loyer", "amount": "-80000", "dayOfMonth": 15 }
+
+?? status == 201
+
+### Récurrente Sport (le 20, catégorie Loisirs) : rattachée à la modification
+# @name recSport
+POST {{baseUrl}}/{{account.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoisirs.id}}", "description": "Sport", "amount": "-3000", "dayOfMonth": 20 }
+
+?? status == 201
+
+### Récurrente Musique (le 25, catégorie Loisirs) : changement de récurrente
+# @name recMusique
+POST {{baseUrl}}/{{account.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoisirs.id}}", "description": "Musique", "amount": "-1000", "dayOfMonth": 25 }
+
+?? status == 201
+
+### Récurrente du second compte
+# @name recBis
+POST {{baseUrl}}/{{account2.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catBis.id}}", "description": "Autre compte", "amount": "-500", "dayOfMonth": 15 }
+
+?? status == 201
+
+### Période active du mois, avec injection des récurrentes (une pending par récurrente)
+# @name period
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "startDate": "{{start}}", "endDate": "{{end}}", "budgets": [], "injectRecurring": true }
+
+?? status == 201
+
+### Avant : les trois pending injectées, avec leur échéance d'origine
+# @name before
+GET {{baseUrl}}/{{account.id}}/transactions?pending=true
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 3) == true
+?? js (response.parsedBody.data.some(t => t.metadata.recurringId === recLoyer.id && t.metadata.dueDate == d15)) == true
+?? js (response.parsedBody.data.some(t => t.metadata.recurringId === recSport.id && t.metadata.dueDate == d20)) == true
+?? js (response.parsedBody.data.some(t => t.metadata.recurringId === recMusique.id && t.metadata.dueDate == d25)) == true
+
+############################ Refus : aucune écriture (CA5, CA4)
+
+### CA5 anonyme : 401
+POST {{baseUrl}}/{{account.id}}/transactions
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "{{recLoyer.id}}" }
+
+?? status == 401
+
+### CA5 autre utilisateur sans accès : 404
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{stranger.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "{{recLoyer.id}}" }
+
+?? status == 404
+
+### CA5 compte en lecture seule, création : 403
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "{{recLoyer.id}}" }
+
+?? status == 403
+
+### CA5 catégorie différente de celle de la récurrente : 400
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoisirs.id}}", "recurringId": "{{recLoyer.id}}" }
+
+?? status == 400
+
+### CA5 sans catégorie alors que la récurrente en a une : 400
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "recurringId": "{{recLoyer.id}}" }
+
+?? status == 400
+
+### CA5 récurrente d'un autre compte : 400
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "{{recBis.id}}" }
+
+?? status == 400
+
+### CA5 récurrente inconnue : 400
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "00000000-0000-4000-8000-00000000dead" }
+
+?? status == 400
+
+### CA4/CA5 après tous ces refus : rien n'a bougé (trois pending, aucune autre transaction)
+GET {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 3) == true
+?? js (response.parsedBody.data.every(t => t.pending === true)) == true
+
+############################ Création (CA1, CA2)
+
+### CA1 création rattachée : lien + échéance de l'occurrence la plus proche, metadata fusionnée
+# @name created
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d14}}", "description": "Loyer du mois", "amount": "-80000", "categoryId": "{{catLoyer.id}}", "recurringId": "{{recLoyer.id}}", "metadata": { "source": "manual" } }
+
+?? status == 201
+?? js (response.parsedBody.metadata.recurringId === recLoyer.id) == true
+?? js (response.parsedBody.metadata.dueDate === d15) == true
+?? js (response.parsedBody.metadata.source === "manual") == true
+?? js response.parsedBody.pending == false
+
+### CA2 la pending de la même occurrence est partie, les deux autres restent ; la transaction est là
+GET {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 3) == true
+?? js (response.parsedBody.data.filter(t => t.metadata.recurringId === recLoyer.id).length == 1) == true
+?? js (response.parsedBody.data.find(t => t.metadata.recurringId === recLoyer.id).id == created.id) == true
+?? js (response.parsedBody.data.filter(t => t.pending).length === 2) == true
+
+############################ Modification (CA1, CA2, CA5-CA8)
+
+### Une transaction libre, non rattachée
+# @name free
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d19}}", "description": "Cours de sport", "amount": "-3000", "categoryId": "{{catLoisirs.id}}", "metadata": { "source": "manual" } }
+
+?? status == 201
+?? js (response.parsedBody.metadata.recurringId === undefined) == true
+
+### CA5 compte en lecture seule, modification : 403
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "recurringId": "{{recSport.id}}" }
+
+?? status == 403
+
+### CA5 modification, autre catégorie : 400
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "recurringId": "{{recLoyer.id}}" }
+
+?? status == 400
+
+### Toujours rien de changé : la transaction libre n'est pas rattachée, deux pending restent
+GET {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.find(t => t.id === free.id).metadata.recurringId === undefined) == true
+
+### CA1/CA2 rattacher à la modification : échéance du 20, pending Sport supprimée
+# @name attached
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "recurringId": "{{recSport.id}}" }
+
+?? status == 200
+?? js (response.parsedBody.metadata.recurringId === recSport.id) == true
+?? js (response.parsedBody.metadata.dueDate === d20) == true
+?? js (response.parsedBody.metadata.source === "manual") == true
+
+### Après : pending Sport partie, pending Musique restante
+GET {{baseUrl}}/{{account.id}}/transactions?pending=true
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 1) == true
+?? js (response.parsedBody.data[0].metadata.recurringId === recMusique.id) == true
+
+### CA8 modifier autre chose (date, montant, libellé) : lien et échéance inchangés, aucune facture supprimée
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "description": "Cours de sport (retard)", "amount": "-3500", "date": "{{d24}}" }
+
+?? status == 200
+?? js (response.parsedBody.metadata.recurringId === recSport.id) == true
+?? js (response.parsedBody.metadata.dueDate === d20) == true
+?? js (response.parsedBody.description === "Cours de sport (retard)") == true
+
+### CA8 renvoyer le même choix : rien ne bouge non plus
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "recurringId": "{{recSport.id}}" }
+
+?? status == 200
+?? js (response.parsedBody.metadata.dueDate === d20) == true
+
+### CA8 la pending Musique est toujours là
+GET {{baseUrl}}/{{account.id}}/transactions?pending=true
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 1) == true
+
+### CA6 changer de catégorie sans détacher : 400, rien d'écrit
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoyer.id}}" }
+
+?? status == 400
+
+### CA6 la transaction est intacte
+GET {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.find(t => t.id === free.id).categoryId === catLoisirs.id) == true
+?? js (response.parsedBody.data.find(t => t.id === free.id).metadata.recurringId === recSport.id) == true
+
+### CA7 changer de récurrente (même catégorie) : nouvelle échéance du 25, pending Musique supprimée
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "recurringId": "{{recMusique.id}}", "date": "{{d24}}" }
+
+?? status == 200
+?? js (response.parsedBody.metadata.recurringId === recMusique.id) == true
+?? js (response.parsedBody.metadata.dueDate === d25) == true
+
+### CA7 plus aucune pending ; celle de Sport n'a pas été recréée
+GET {{baseUrl}}/{{account.id}}/transactions?pending=true
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 0) == true
+
+### CA6 changer de catégorie en détachant dans la même modification : accepté
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{free.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{catLoyer.id}}", "recurringId": null }
+
+?? status == 200
+?? js (response.parsedBody.categoryId === catLoyer.id) == true
+?? js (response.parsedBody.metadata.recurringId === undefined) == true
+?? js (response.parsedBody.metadata.dueDate === undefined) == true
+?? js (response.parsedBody.metadata.source === "manual") == true
+
+### CA7 détacher une transaction rattachée : lien et échéance retirés, aucune facture recréée
+PATCH {{baseUrl}}/{{account.id}}/transactions/{{created.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "recurringId": null }
+
+?? status == 200
+?? js (response.parsedBody.metadata.recurringId === undefined) == true
+?? js (response.parsedBody.metadata.dueDate === undefined) == true
+?? js (response.parsedBody.metadata.source === "manual") == true
+
+### CA7 toujours aucune pending
+GET {{baseUrl}}/{{account.id}}/transactions?pending=true
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js (response.parsedBody.data.length === 0) == true

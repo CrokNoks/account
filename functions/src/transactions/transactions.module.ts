@@ -13,6 +13,8 @@ import { BulkDeleteTransactionsUseCase } from './application/bulk-delete-transac
 import { CreateTransferUseCase } from './application/create-transfer.use-case';
 import { UpdateTransferUseCase } from './application/update-transfer.use-case';
 import { TransferWriteAccessService } from './application/transfer-write-access.service';
+import { RecurringAttachmentService } from './application/recurring-attachment.service';
+import { RecurringModule } from '../recurring/recurring.module';
 import { TransactionsController } from './infrastructure/transactions.controller';
 import { AccountReferencesModule } from '../shared/account-references.module';
 import { CategoriesModule } from '../categories/categories.module';
@@ -28,6 +30,7 @@ import { SmartRulesModule } from '../smart-rules/smart-rules.module';
     AccountsModule,
     CategoriesModule,
     AccountReferencesModule,
+    RecurringModule,
   ],
   controllers: [TransactionsController],
   providers: [
@@ -46,6 +49,7 @@ import { SmartRulesModule } from '../smart-rules/smart-rules.module';
     CreateTransferUseCase,
     UpdateTransferUseCase,
     TransferWriteAccessService,
+    RecurringAttachmentService,
   ],
   exports: [
     TransactionRepository,

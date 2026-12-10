@@ -9,6 +9,10 @@ import {
   PeriodSwitchInfo,
 } from '../../periods/application/apply-period-switch.service';
 import { UpdateTransferUseCase } from './update-transfer.use-case';
+import { TransferWriteAccessService } from './transfer-write-access.service';
+import { RecurringAttachmentService } from './recurring-attachment.service';
+import { DomainValidationError } from '../../shared/domain/errors';
+import { readRecurringId } from '../../shared/domain/recurring-due-date';
 
 export interface UpdateTransactionCommand {
   accountId: string;
@@ -24,6 +28,11 @@ export interface UpdateTransactionCommand {
   notes?: string | null;
   metadata?: Record<string, any>;
   tagIds?: string[];
+  /**
+   * Trois intentions : `undefined` = ne pas toucher au rattachement, `null` = détacher,
+   * identifiant = rattacher à cette récurrente (même identifiant que l'actuel : inchangé).
+   */
+  recurringId?: string | null;
 }
 
 export interface UpdateTransactionResult {
@@ -45,12 +54,22 @@ export class UpdateTransactionUseCase {
     private readonly references: AccountReferencesService,
     private readonly periodSwitch: ApplyPeriodSwitchService,
     private readonly updateTransferUseCase: UpdateTransferUseCase,
+    private readonly writeAccess: TransferWriteAccessService,
+    private readonly attachment: RecurringAttachmentService,
   ) {}
 
   async execute(
     command: UpdateTransactionCommand,
   ): Promise<UpdateTransactionResult> {
-    const { accountId, id, userId, date, amount, ...fields } = command;
+    const {
+      accountId,
+      id,
+      userId,
+      date,
+      amount,
+      recurringId: attachIntent,
+      ...fields
+    } = command;
 
     const existing = ensureBelongsToAccount(
       await this.transactionRepository.findById(id),
@@ -77,11 +96,27 @@ export class UpdateTransactionUseCase {
       Object.entries(fields).filter(([, value]) => value !== undefined),
     );
 
+    const finalDate = date ?? existing.date;
+    const { metadata, removePendingIds } = await this.resolveAttachment({
+      accountId,
+      userId,
+      existing,
+      intent: attachIntent,
+      categoryId:
+        fields.categoryId !== undefined
+          ? fields.categoryId
+          : existing.categoryId,
+      categoryChanged: fields.categoryId !== undefined,
+      date: finalDate,
+      metadata: fields.metadata ?? existing.metadata ?? {},
+    });
+
     const updated = new Transaction({
       ...existing,
       ...provided,
+      ...(metadata ? { metadata } : {}),
       pending,
-      date: date ?? existing.date,
+      date: finalDate,
       amount: amount ?? existing.amount,
       updatedAt: new Date(),
     });
@@ -105,6 +140,7 @@ export class UpdateTransactionUseCase {
       mode: 'update',
       transactions: [updated],
       leavingPendingIds: new Set(leaving ? [updated.id] : []),
+      removePendingIds,
     });
     if (switched.written) {
       return {
@@ -112,11 +148,87 @@ export class UpdateTransactionUseCase {
         periodSwitch: switched.periodSwitch,
       };
     }
+    const toSave = switched.transactions[0];
     return {
-      transaction: await this.transactionRepository.save(
-        switched.transactions[0],
-      ),
+      transaction:
+        removePendingIds.length > 0
+          ? await this.transactionRepository.saveRemovingPending(
+              toSave,
+              removePendingIds,
+            )
+          : await this.transactionRepository.save(toSave),
       periodSwitch: null,
     };
+  }
+
+  /**
+   * Rattachement à une récurrente (CA1, CA5-CA8). `metadata` renvoyé seulement si le
+   * rattachement change (sinon `undefined` : les champs fournis s'appliquent comme avant).
+   */
+  private async resolveAttachment(input: {
+    accountId: string;
+    userId: string;
+    existing: Transaction;
+    intent: string | null | undefined;
+    categoryId: string | null;
+    categoryChanged: boolean;
+    date: Date;
+    metadata: Record<string, any>;
+  }): Promise<{
+    metadata?: Record<string, any>;
+    removePendingIds: string[];
+  }> {
+    const { accountId, existing, intent } = input;
+    const current = readRecurringId(existing.metadata);
+
+    // Rien demandé : lien et échéance ne bougent pas ; seule la catégorie est protégée (CA6).
+    if (intent === undefined) {
+      if (current && input.categoryChanged) {
+        await this.attachment.ensureCategoryStillMatches(
+          accountId,
+          current,
+          input.categoryId,
+        );
+      }
+      return { removePendingIds: [] };
+    }
+
+    // Le choix du rattachement est une écriture : droit d'écriture explicite (403, 404).
+    await this.writeAccess.ensureCanWriteTo(accountId, input.userId, {
+      notFound: 'Account not found',
+      forbidden: 'Write access to the account is required',
+    });
+
+    if (intent === null) {
+      return current
+        ? {
+            metadata: this.attachment.detach(input.metadata),
+            removePendingIds: [],
+          }
+        : { removePendingIds: [] };
+    }
+
+    if (existing.metadata?.transferId) {
+      throw new DomainValidationError(
+        'A transfer side cannot be attached to a recurring transaction',
+      );
+    }
+    // Même récurrente que l'actuelle : échéance conservée, aucune facture supprimée (CA8).
+    if (intent === current) {
+      await this.attachment.ensureAttachable(
+        accountId,
+        intent,
+        input.categoryId,
+      );
+      return { removePendingIds: [] };
+    }
+    return this.attachment.attach({
+      accountId,
+      recurringId: intent,
+      categoryId: input.categoryId,
+      date: input.date,
+      transactionId: existing.id,
+      metadata: input.metadata,
+    });
   }
 }

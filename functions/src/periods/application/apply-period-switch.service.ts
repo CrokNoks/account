@@ -56,6 +56,12 @@ export interface PeriodSwitchRequest {
   leavingPendingIds?: ReadonlySet<string>;
   /** Import : nettoie les `pending` récurrentes dont l'équivalent est importé (s'il y a bascule). */
   cleanup?: boolean;
+  /**
+   * Rattachement à une récurrente : `pending` de la même occurrence à supprimer avec l'écriture
+   * de la transaction (même transaction base). Si aucune bascule n'a lieu (`written: false`),
+   * l'appelant écrit lui-même avec `saveRemovingPending`.
+   */
+  removePendingIds?: string[];
 }
 
 /**
@@ -286,6 +292,8 @@ export class ApplyPeriodSwitchService {
     // Le rattachement à une période se déduit des dates : les lignes sont écrites telles quelles.
     const lines = transactions;
 
+    const explicitRemoval = request.removePendingIds ?? [];
+
     // Les lignes générées sont passées à part : si la bascule est perdue, seules celles
     // de la requête sont écrites (sinon double compte avec celles du gagnant).
     const result = await this.periodRepository.applyPeriodSwitches(
@@ -294,7 +302,7 @@ export class ApplyPeriodSwitchService {
       writes,
       lines,
       generated,
-      plan.removedPendingIds,
+      [...new Set([...plan.removedPendingIds, ...explicitRemoval])],
       mode === 'update',
     );
 
@@ -307,6 +315,14 @@ export class ApplyPeriodSwitchService {
     const readBack = transactions.map((tx) => byId.get(tx.id) ?? tx);
 
     if (!result.switched) {
+      // Bascule perdue : la ligne est écrite sans bascule, mais la pending de l'occurrence
+      // rattachée doit quand même partir (écriture + suppression atomiques, idempotentes).
+      if (explicitRemoval.length > 0 && transactions.length === 1) {
+        await this.transactionRepository.saveRemovingPending(
+          transactions[0],
+          explicitRemoval,
+        );
+      }
       this.logger.log({
         event: 'period_trigger_skipped',
         accountId,

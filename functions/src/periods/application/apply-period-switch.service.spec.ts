@@ -21,7 +21,10 @@ describe('ApplyPeriodSwitchService', () => {
   let periods: { findAllByAccount: jest.Mock; applyPeriodSwitches: jest.Mock };
   let recurring: { findAllByAccount: jest.Mock };
   let budgets: { findTemplatesByAccount: jest.Mock };
-  let transactions: { findAllByAccountUnpaginated: jest.Mock };
+  let transactions: {
+    findAllByAccountUnpaginated: jest.Mock;
+    saveRemovingPending: jest.Mock;
+  };
   let service: ApplyPeriodSwitchService;
   let log: jest.SpyInstance;
 
@@ -98,6 +101,7 @@ describe('ApplyPeriodSwitchService', () => {
       ]),
     };
     transactions = {
+      saveRemovingPending: jest.fn().mockResolvedValue(undefined),
       findAllByAccountUnpaginated: jest
         .fn()
         .mockImplementation((_acc: string, options?: { ids?: string[] }) =>
@@ -194,6 +198,55 @@ describe('ApplyPeriodSwitchService', () => {
       count: 1,
       dateChanged: false,
     });
+  });
+
+  it("rattachement : les pending de l'occurrence passent par la liste à supprimer de la même écriture atomique", async () => {
+    const salary = tx('t1', { date: d('2026-11-28') });
+
+    await service.process({
+      accountId: ACC,
+      mode: 'create',
+      transactions: [salary],
+      removePendingIds: ['pending-1'],
+    });
+
+    expect(periods.applyPeriodSwitches).toHaveBeenCalledTimes(1);
+    expect(lastWrite()[5]).toEqual(['pending-1']);
+    expect(transactions.saveRemovingPending).not.toHaveBeenCalled();
+  });
+
+  it("rattachement, bascule perdue (concurrente) : la pending est quand même supprimée avec l'écriture de la ligne", async () => {
+    periods.applyPeriodSwitches.mockResolvedValue({
+      switched: false,
+      removed: 0,
+    });
+    const salary = tx('t1', { date: d('2026-11-28') });
+
+    await service.process({
+      accountId: ACC,
+      mode: 'create',
+      transactions: [salary],
+      removePendingIds: ['pending-1'],
+    });
+
+    expect(transactions.saveRemovingPending).toHaveBeenCalledWith(salary, [
+      'pending-1',
+    ]);
+  });
+
+  it('sans rattachement, bascule perdue : aucune suppression supplémentaire', async () => {
+    periods.applyPeriodSwitches.mockResolvedValue({
+      switched: false,
+      removed: 0,
+    });
+
+    await service.process({
+      accountId: ACC,
+      mode: 'create',
+      transactions: [tx('t1', { date: d('2026-11-28') })],
+    });
+
+    expect(transactions.saveRemovingPending).not.toHaveBeenCalled();
   });
 
   it('logs period_opened with origin trigger and no label or amount', async () => {
