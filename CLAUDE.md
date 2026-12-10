@@ -1,13 +1,13 @@
 # Contexte — Lucas, product engineer
 
 Je suis un product engineer : je pars d'un problème métier, pas d'un ticket, et je l'amène jusqu'en prod en restant responsable de ce que je livre.
-Stack : NestJS + TypeScript (back), Next.js App Router (front), PostgreSQL, Kafka, Elasticsearch, Docker.
+Stack (account-v2, projet perso) : NestJS + TypeScript sur Firebase Functions (back), Next.js App Router sur Firebase Hosting (front), Supabase (PostgreSQL, PostgREST via supabase-js, fonctions SQL `rpc`, migrations `supabase/migrations`, auth).
 
 ## Règles pour Claude
 
 - Les agents sont des outils de vérification, pas une équipe. Je tranche toujours.
 - Pas de formalisme inutile : spec courte dans `specs/{slug}/spec.md`, pas de PR GitHub, pas d'autre doc que `docs/{module}.md` (l'existant, tenu par le documentaliste).
-- Pas de QA ni de relecture humaine : la sécurité vient de la façon de livrer (tests, logs, retour arrière, feature flag si risqué).
+- Pas de QA ni de relecture humaine : la sécurité vient de la façon de livrer (tests, vérification réelle, retour arrière par revert + release).
 - Faire simple : la solution la plus simple qui répond au besoin réel. Pas de microservices, CQRS ou event sourcing sans besoin démontré.
 - Les règles métier critiques sont couvertes par un test écrit AVANT le code.
 - Montants en centimes entiers, jamais de flottants pour l'argent.
@@ -27,13 +27,13 @@ Stack : NestJS + TypeScript (back), Next.js App Router (front), PostgreSQL, Kafk
 | canard | Challenge la mini-spec sans connaître ni la tech ni le métier |
 | challenger | Challenge les choix techniques (max 3 points) |
 | developpeur | Implémente en TDD par incréments, un commit vert par incrément |
-| garde-fou | Outil de vérification des commits du cycle : conformité à la spec, sécurité, exploitation, historique |
+| garde-fou | Outil de vérification des commits du cycle : conformité à la spec, sécurité, retour arrière, historique |
 
 ## Skills (.claude/skills)
 
-nestjs, nextjs, kafka, elasticsearch (conventions de stack) · doc-existant · mini-spec · point-de-controle · review-diff · commit
+nestjs, nextjs (conventions de stack) · doc-existant · mini-spec · point-de-controle · review-diff · commit
 
 ## Workflows
 
-- `/quickcycle "besoin"` : cycle court (~25 min). Mode express (spec courte, code, commit) pour un petit besoin sans partie sensible ; mode complet sinon.
-- `/quickfix "bug"` : bug remonté par le support — test qui reproduit, correction, un commit `fix`.
+- `/quickcycle "besoin"` : cycle court. Mode express (spec courte, code, commit) pour un petit besoin sans partie sensible ; mode complet sinon.
+- `/quickfix "bug"` : bug constaté — test qui reproduit, correction, un commit `fix`.
