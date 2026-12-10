@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,26 @@ const state = vi.hoisted(() => ({
   pending: [] as unknown[],
   pendingQuery: vi.fn(),
   ignore: vi.fn(),
+  accounts: [{ id: 'a1', permission: 'owner' }] as Array<{ id: string; permission?: string }> | undefined,
+  subscriptions: [] as unknown[],
+  subscriptionsQuery: vi.fn(),
+  ignoreSubscription: vi.fn(),
+  createRecurring: vi.fn(),
+}));
+
+vi.mock('@/features/accounts/api/use-accounts', () => ({
+  useAccounts: () => ({ data: state.accounts, isLoading: false }),
+}));
+vi.mock('../api/use-undeclared-subscriptions', () => ({
+  undeclaredSubscriptionsKey: (id: string) => ['undeclared-subscriptions', id],
+  useUndeclaredSubscriptions: (accountId: string | null) => {
+    state.subscriptionsQuery(accountId);
+    return { data: accountId ? state.subscriptions : undefined, isLoading: false, isError: false };
+  },
+}));
+vi.mock('../api/use-ignore-subscription', () => ({ useIgnoreSubscription: () => ({ mutate: state.ignoreSubscription }) }));
+vi.mock('@/features/recurring/api/use-create-recurring-transaction', () => ({
+  useCreateRecurringTransaction: () => ({ mutate: state.createRecurring }),
 }));
 
 vi.mock('@/features/accounts/model/use-account-store', () => ({
@@ -50,9 +71,11 @@ vi.mock('@/i18n/routing', () => ({
 
 const renderBlock = (locale: 'fr' | 'en' = 'fr') =>
   render(
-    <NextIntlClientProvider locale={locale} messages={locale === 'fr' ? fr : en}>
-      <ToHandle />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale={locale} messages={locale === 'fr' ? fr : en}>
+        <ToHandle />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 const text = () => document.body.textContent!.replace(/\s/g, '');
 
@@ -67,6 +90,91 @@ describe('Bloc À traiter', () => {
     state.pending = [];
     state.pendingQuery.mockClear();
     state.ignore.mockReset();
+    state.accounts = [{ id: 'a1', permission: 'owner' }];
+    state.subscriptions = [];
+    state.subscriptionsQuery.mockReset();
+    state.ignoreSubscription.mockReset();
+    state.createRecurring.mockReset();
+  });
+
+  describe('abonnements non déclarés', () => {
+    const netflix = { normalizedLabel: 'prlv netflix', label: 'PRLV 4521 NETFLIX', amount: '-1399', categoryId: 'c1', dayOfMonth: 5, occurrences: 3 };
+
+    it('propose la création de la récurrente et empêche « Tout est à jour »', () => {
+      state.subscriptions = [netflix];
+      renderBlock();
+
+      expect(text()).toContain('PRLV4521NETFLIX');
+      expect(text()).toContain('-13,99€');
+      expect(screen.getByRole('button', { name: fr.Dashboard.todo_subscription_create })).toBeTruthy();
+      expect(screen.queryByText('Tout est à jour')).toBeNull();
+    });
+
+    it('crée la récurrente avec le libellé, le montant signé, la catégorie et le jour de la dernière occurrence, et masque la ligne', () => {
+      state.subscriptions = [netflix];
+      renderBlock();
+
+      fireEvent.click(screen.getByRole('button', { name: fr.Dashboard.todo_subscription_create }));
+
+      expect(state.createRecurring).toHaveBeenCalledWith(
+        { accountId: 'a1', categoryId: 'c1', description: 'PRLV 4521 NETFLIX', amount: '-1399', dayOfMonth: 5 },
+        expect.any(Object),
+      );
+      expect(screen.queryByText(/NETFLIX/)).toBeNull();
+    });
+
+    it('ignore la série (libellé normalisé et montant) et masque la ligne', () => {
+      state.subscriptions = [netflix];
+      renderBlock();
+
+      fireEvent.click(screen.getByRole('button', { name: fr.Dashboard.todo_subscription_ignore }));
+
+      expect(state.ignoreSubscription).toHaveBeenCalledWith(
+        { accountId: 'a1', normalizedLabel: 'prlv netflix', amount: '-1399' },
+        expect.any(Object),
+      );
+      expect(screen.queryByText(/NETFLIX/)).toBeNull();
+    });
+
+    it('remet la ligne si l\'ignorance échoue', () => {
+      state.subscriptions = [netflix];
+      state.ignoreSubscription.mockImplementation((_vars, opts) => opts.onError(new Error('boom')));
+      renderBlock();
+
+      fireEvent.click(screen.getByRole('button', { name: fr.Dashboard.todo_subscription_ignore }));
+
+      expect(screen.getByText(/NETFLIX/)).toBeTruthy();
+    });
+
+    it('n\'affiche rien et ne lit rien pour un compte partagé en lecture seule', () => {
+      state.accounts = [{ id: 'a1', permission: 'read' }];
+      state.subscriptions = [netflix];
+      renderBlock();
+
+      expect(screen.queryByText(/NETFLIX/)).toBeNull();
+      expect(state.subscriptionsQuery).toHaveBeenLastCalledWith(null);
+      expect(screen.getByText('Tout est à jour')).toBeTruthy();
+    });
+
+    it('si les comptes ne se chargent pas, masque les propositions sans bloquer le reste du bloc', () => {
+      state.accounts = undefined;
+      state.subscriptions = [netflix];
+      state.anomalies = [
+        { id: 'an-1', type: 'duplicate', severity: 'high', title: 'Doublon', description: 'Deux fois', transactionIds: ['t1'] },
+      ];
+      renderBlock();
+
+      expect(screen.getByText('Doublon')).toBeTruthy();
+      expect(screen.queryByText('Chargement…')).toBeNull();
+      expect(screen.queryByText(/NETFLIX/)).toBeNull();
+      expect(state.subscriptionsQuery).toHaveBeenLastCalledWith(null);
+    });
+
+    it('est traduit en anglais', () => {
+      state.subscriptions = [netflix];
+      renderBlock('en');
+      expect(screen.getByRole('button', { name: en.Dashboard.todo_subscription_create })).toBeTruthy();
+    });
   });
 
   it('dit « tout est à jour » sans anomalie, CB à pointer ni dépassement', () => {
@@ -127,9 +235,11 @@ describe('Bloc À traiter', () => {
 
     fireEvent.click(screen.getByTitle(fr.Reporting.anomalies.ignore));
     view.rerender(
-      <NextIntlClientProvider locale="fr" messages={fr}>
-        <ToHandle />
-      </NextIntlClientProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="fr" messages={fr}>
+          <ToHandle />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(state.ignore).toHaveBeenCalledTimes(1);

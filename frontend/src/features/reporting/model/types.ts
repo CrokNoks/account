@@ -189,3 +189,13 @@ export type PeriodProjection =
       finalBalance: string;
       byCategory: Array<{ categoryId: string | null; amount: string }>;
     };
+
+/** Série de dépenses qui revient chaque mois sans être déclarée en récurrente. `amount` : centimes, signe de la dernière occurrence. */
+export interface UndeclaredSubscription {
+  normalizedLabel: string;
+  label: string;
+  amount: string;
+  categoryId: string | null;
+  dayOfMonth: number;
+  occurrences: number;
+}

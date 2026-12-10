@@ -10,12 +10,15 @@ import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import { useCategories } from '@/features/categories/api/use-categories';
 import { usePeriods } from '@/features/budgets/api/use-periods';
 import { useTransactions } from '@/features/transactions/api/use-transactions';
+import { useAccounts } from '@/features/accounts/api/use-accounts';
 import { useAnomalies } from '../api/use-anomalies';
+import { useUndeclaredSubscriptions } from '../api/use-undeclared-subscriptions';
 import { useBudgetBreakdown } from '../api/use-budget-breakdown';
 import { useReportingStats } from '../api/use-reporting-stats';
 import { operationsHref } from '@/features/transactions/model/operations-link';
 import { currentOverruns } from '../model/current-overruns';
 import { AnomaliesWidget } from './anomalies-widget';
+import { SubscriptionsToHandle } from './subscriptions-to-handle';
 
 const rowClass =
   'flex items-center justify-between gap-3 p-3 rounded-lg bg-background border shadow-sm text-sm font-medium hover:bg-muted/50 transition-colors';
@@ -31,6 +34,12 @@ export function ToHandle() {
   const locale = useLocale();
   const { activeAccountId, activePeriodId } = useAccountStore();
   const { data: anomalies, isLoading: loadingAnomalies, isError: errorAnomalies } = useAnomalies(activeAccountId, activePeriodId);
+  // Propositions d'abonnements : masquées (rien n'est lu) tant que les comptes ne sont pas chargés et en lecture seule ; elles ne bloquent pas le reste du bloc.
+  const { data: accounts } = useAccounts();
+  const canWrite = !!accounts && accounts.find((a) => a.id === activeAccountId)?.permission !== 'read';
+  const { data: subscriptions, isLoading: loadingSubs, isError: errorSubs } = useUndeclaredSubscriptions(
+    canWrite ? activeAccountId : null,
+  );
   const { data: breakdown, isLoading: loadingBreakdown, isError: errorBreakdown } = useBudgetBreakdown(activeAccountId, activePeriodId);
   const { data: stats, isLoading: loadingStats, isError: errorStats } = useReportingStats(activeAccountId, activePeriodId);
 
@@ -50,16 +59,17 @@ export function ToHandle() {
         .sort((a, b) => a.date.localeCompare(b.date))[0]
     : undefined;
 
-  const isLoading = loadingAnomalies || loadingBreakdown || loadingStats || loadingCategories || (!!triggerCategory && loadingPays);
-  const isError = errorAnomalies || errorBreakdown || errorStats || errorCategories || (!!triggerCategory && errorPays);
+  const isLoading = loadingAnomalies || loadingBreakdown || loadingStats || loadingCategories || (canWrite && loadingSubs) || (!!triggerCategory && loadingPays);
+  const isError = errorAnomalies || errorBreakdown || errorStats || errorCategories || (canWrite && errorSubs) || (!!triggerCategory && errorPays);
 
   // Nombre et total des CB à pointer : fournis par les stats (mêmes données que la composition du prévu).
   const cardCount = stats?.cardCount ?? 0;
   const cardTotal = stats?.cardTotal ?? '0';
   const overruns = currentOverruns(breakdown);
   const hasAnomalies = (anomalies?.length ?? 0) > 0;
+  const subscriptionRows = canWrite ? (subscriptions ?? []) : [];
   // « Tout est à jour » seulement quand les trois sources ont répondu sans erreur.
-  const allGood = !isLoading && !isError && !hasAnomalies && cardCount === 0 && overruns.length === 0 && !nextPay;
+  const allGood = !isLoading && !isError && !hasAnomalies && subscriptionRows.length === 0 && cardCount === 0 && overruns.length === 0 && !nextPay;
 
   return (
     <Card className="border-2 shadow-sm h-full overflow-hidden flex flex-col">
@@ -86,6 +96,7 @@ export function ToHandle() {
           </div>
         )}
         <AnomaliesWidget embedded />
+        {activeAccountId && <SubscriptionsToHandle accountId={activeAccountId} subscriptions={subscriptionRows} />}
         {cardCount > 0 && (
           <Link href={operationsHref({ state: 'a_pointer' })} className={rowClass}>
             <span className="flex items-center gap-2">
