@@ -7,7 +7,6 @@ Stack : NestJS + TypeScript (back), Next.js App Router (front), PostgreSQL, Kafk
 
 - Les agents sont des outils de vérification, pas une équipe. Je tranche toujours.
 - Pas de formalisme inutile : spec courte dans `specs/{slug}/spec.md`, pas de PR GitHub, pas d'autre doc que `docs/{module}.md` (l'existant, tenu par le documentaliste).
-- Livrer pour un impact mesurable : chaque besoin dit quel indicateur doit bouger et comment on le mesure.
 - Pas de QA ni de relecture humaine : la sécurité vient de la façon de livrer (tests, logs, retour arrière, feature flag si risqué).
 - Faire simple : la solution la plus simple qui répond au besoin réel. Pas de microservices, CQRS ou event sourcing sans besoin démontré.
 - Les règles métier critiques sont couvertes par un test écrit AVANT le code.
@@ -28,7 +27,7 @@ Stack : NestJS + TypeScript (back), Next.js App Router (front), PostgreSQL, Kafk
 | canard | Challenge la mini-spec sans connaître ni la tech ni le métier |
 | challenger | Challenge les choix techniques (max 3 points) |
 | developpeur | Implémente en TDD par incréments, un commit vert par incrément |
-| garde-fou | Outil de vérification des commits du cycle : conformité à la spec, sécurité, mesure, historique |
+| garde-fou | Outil de vérification des commits du cycle : conformité à la spec, sécurité, exploitation, historique |
 
 ## Skills (.claude/skills)
 
