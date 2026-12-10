@@ -36,4 +36,4 @@ nestjs, nextjs, kafka, elasticsearch (conventions de stack) · doc-existant · m
 ## Workflows
 
 - `/quickcycle "besoin"` : cycle court (~25 min). Mode express (spec courte, code, commit) pour un petit besoin sans partie sensible ; mode complet sinon.
-- `/quickfix "bug"` : bug remonté par le support — test qui reproduit, correction, un commit `fix`, message pour la personne qui l'a remonté.
+- `/quickfix "bug"` : bug remonté par le support — test qui reproduit, correction, un commit `fix`.
