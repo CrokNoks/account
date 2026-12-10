@@ -1,6 +1,6 @@
 # Transactions récurrentes — modèles de dépenses/revenus qui reviennent chaque mois à un jour fixe
 
-Mise à jour : 2026-11-26 · Commit : 647ff89 (suppression-periode-propre : les factures `pending` issues d'une récurrente disparaissent avec leur période) ; avant : e815fa9 (echeance-origine-recurrentes : échéance d'origine `metadata.dueDate`, lien `recurringId`, paie déclenchante) ; avant : 90f9a7e (declencheur-periode : occurrences sur une période à cheval, injection par la bascule, prochaine paie) ; avant : fc285ef
+Mise à jour : 2026-12-10 · Commit : abonnements-non-declares (création depuis À traiter, aucune règle modifiée) ; avant : 647ff89 (suppression-periode-propre : les factures `pending` issues d'une récurrente disparaissent avec leur période) ; avant : e815fa9 (echeance-origine-recurrentes : échéance d'origine `metadata.dueDate`, lien `recurringId`, paie déclenchante) ; avant : 90f9a7e (declencheur-periode : occurrences sur une période à cheval, injection par la bascule, prochaine paie) ; avant : fc285ef
 
 ## Vocabulaire
 | Mot | Ce que ça veut dire ici |
@@ -54,6 +54,7 @@ Pas de cycle de vie.
 ## Zones d'ombre
 - Les identifiants reçus en body (`categoryId`) doivent être des UUID : sinon 400 (voir `transactions.md`). Ceux de la route (`:accountId`, `:id`) le sont aussi (voir `transactions.md`).
 - Une récurrente n'a ni date de début/fin ni état actif : le code ne permet pas de la suspendre.
+- Une récurrente peut aussi être créée depuis le bloc À traiter d'Aujourd'hui (« Abonnement probable » : série de dépenses non déclarée, voir `docs/reporting.md`) : elle passe par la même route de création `POST /:accountId/recurring`, sans règle propre, et n'est pas non plus injectée dans la période en cours.
 - Rien ne les injecte automatiquement chaque mois (aucune tâche planifiée) : seules la création d'une période avec `injectRecurring` et la bascule du déclencheur le font, quand une transaction de la catégorie déclencheuse est enregistrée (voir `docs/periods.md`). Une récurrente ajoutée ou modifiée n'est pas injectée dans la période en cours.
 - Le signe attendu du montant (dépense négative ?) n'est pas imposé.
 - Erreur « not found » = `NotFoundError`, traduite en 404 par le filtre global. Une panne base ou réseau pendant cette lecture n'est jamais prise pour « introuvable » : seule « aucune ligne » (PGRST116, y compris masquée par RLS) donne `null` donc 404, toute autre erreur du dépôt remonte en 500 (`findById`, `http/findbyid-erreurs.http`).
