@@ -5,6 +5,7 @@ import { EditTransactionDialog } from './edit-transaction-dialog';
 const del = vi.fn();
 const update = vi.fn();
 let typedNotes: string | undefined;
+let typedRecurring: string | undefined;
 const onOpenChange = vi.fn();
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'fr' }));
@@ -14,12 +15,13 @@ vi.mock('../api/use-update-transaction', () => ({ useUpdateTransaction: () => ({
 vi.mock('../api/use-delete-transaction', () => ({ useDeleteTransaction: () => ({ mutate: del, isPending: false }) }));
 vi.mock('../model/use-period-switch-notice', () => ({ usePeriodSwitchNotice: () => vi.fn() }));
 vi.mock('./transaction-form', () => ({
-  TransactionForm: (p: { initialValues: { notes?: string }; onSubmit: (v: unknown) => void }) => (
+  TransactionForm: (p: { initialValues: { notes?: string; recurringId?: string }; onSubmit: (v: unknown) => void }) => (
     <button
       onClick={() =>
         p.onSubmit({
           date: '2026-12-01', description: 'Café', categoryId: '', tagIds: [], amount: '2,50', pending: false,
           notes: typedNotes ?? p.initialValues.notes,
+          recurringId: typedRecurring ?? p.initialValues.recurringId,
         })
       }
     >
@@ -85,5 +87,36 @@ describe('commentaire à la modification (CA3, CA6)', () => {
     render(<EditTransactionDialog transaction={side} open onOpenChange={onOpenChange} />);
     fireEvent.click(screen.getByText('save-form'));
     expect(update.mock.calls[0][0].data.notes).toBe('avance');
+  });
+});
+
+describe('rattachement à une récurrente à la modification : trois intentions', () => {
+  const linked = { ...(tx as object), metadata: { source: 'manual', recurringId: 'rec-1', dueDate: '2026-12-05' } } as never;
+  beforeEach(() => { update.mockReset(); typedRecurring = undefined; typedNotes = undefined; });
+
+  it('choix inchangé (autre champ modifié) : recurringId absent, le lien ne bouge pas', () => {
+    render(<EditTransactionDialog transaction={linked} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect('recurringId' in update.mock.calls[0][0].data).toBe(false);
+  });
+
+  it('transaction non rattachée et rien choisi : recurringId absent', () => {
+    render(<EditTransactionDialog transaction={tx} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect('recurringId' in update.mock.calls[0][0].data).toBe(false);
+  });
+
+  it('choix retiré : recurringId null (détacher)', () => {
+    typedRecurring = '';
+    render(<EditTransactionDialog transaction={linked} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect(update.mock.calls[0][0].data.recurringId).toBeNull();
+  });
+
+  it('récurrente choisie : son identifiant (rattacher ou changer)', () => {
+    typedRecurring = 'rec-2';
+    render(<EditTransactionDialog transaction={linked} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByText('save-form'));
+    expect(update.mock.calls[0][0].data.recurringId).toBe('rec-2');
   });
 });

@@ -13,6 +13,7 @@ vi.mock('@/features/categories/ui/category-selector', () => ({
 }));
 const accounts = [{ id: 'acc-1', name: 'Courant' }, { id: 'acc-2', name: 'Livret' }];
 vi.mock('@/features/accounts/api/use-accounts', () => ({ useAccounts: () => ({ data: accounts }) }));
+vi.mock('@/features/recurring/api/use-recurring-transactions', () => ({ useRecurringTransactions: () => ({ data: [] }) }));
 vi.mock('../api/use-predict-category', () => ({ usePredictCategory: () => ({ mutate: vi.fn() }) }));
 
 describe('TransactionForm default date', () => {

@@ -323,6 +323,7 @@
       "category": "Category",
       "amount": "Amount",
       "reconciled": "Reconciled",
+      "recurring": "Recurring",
       "pending": "Pending / Pre-auth"
     },
     "empty": "No transactions found",
@@ -381,7 +382,10 @@
       "select_destination": "Select the destination account...",
       "no_other_account": "No other account available",
       "excluded_from_forecast": "Excluded from upcoming balance",
-      "pending_unavailable_reconciled": "Unavailable: the transaction is already reconciled"
+      "pending_unavailable_reconciled": "Unavailable: the transaction is already reconciled",
+      "recurring_none": "None",
+      "recurring_hint": "Settles the recurring occurrence closest to the date: it is no longer counted twice.",
+      "recurring_option": "{description} (day {day})"
     },
     "transfer_created": "Transfer \"{description}\" created",
     "transaction_added": "Transaction \"{description}\" added",

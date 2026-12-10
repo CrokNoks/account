@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useIsDesktop } from '@/shared/lib/use-is-desktop';
 import { MoreOptions } from './more-options';
 import { MAX_NOTES } from '../model/notes';
+import { RecurringSelector } from './recurring-selector';
 
 export interface TransactionFormValues {
   date: string;
@@ -27,6 +28,8 @@ export interface TransactionFormValues {
   pending: boolean;
   /** Commentaire facultatif (`notes` côté API). */
   notes?: string;
+  /** Récurrente réglée par la transaction ('' ou absent = aucune). */
+  recurringId?: string;
   destinationAccountId?: string;
   /** Mobile : le sens porte le signe (le champ montant n'en contient pas). Absent = Dépense. */
   direction?: 'expense' | 'income';
@@ -79,6 +82,7 @@ export function TransactionForm({
   // Une transaction pointée n'est jamais en attente (le back la refuse en 400).
   const [pending, setPending] = useState(!reconciled && (initialValues?.pending || false));
   const [notes, setNotes] = useState(initialValues?.notes || '');
+  const [recurringId, setRecurringId] = useState(initialValues?.recurringId || '');
   const [destinationAccountId, setDestinationAccountId] = useState(initialValues?.destinationAccountId || '');
 
   const predictionTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -131,6 +135,7 @@ export function TransactionForm({
     amount,
     pending,
     notes,
+    recurringId,
     destinationAccountId,
     direction,
   };
@@ -155,6 +160,13 @@ export function TransactionForm({
       onAddAnother(currentValues);
     }
   };
+
+  // Le rattachement est une écriture : jamais proposé sur un compte en lecture seule (ni avant que le compte soit connu).
+  const account = accounts?.find((a) => a.id === accountId);
+  const canAttach = !!account && account.permission !== 'read';
+  const recurringField = accountId && canAttach ? (
+    <RecurringSelector accountId={accountId} categoryId={categoryId} value={recurringId} onChange={setRecurringId} />
+  ) : null;
 
   const availableDestinations = accounts?.filter(a => a.id !== accountId) || [];
   const isFormValid = accountId && description && amount && (mode === 'standard' || (mode === 'transfer' && destinationAccountId));
@@ -351,6 +363,7 @@ export function TransactionForm({
           {mode === 'standard' && (
             <>
               {categoryField}
+              {recurringField}
               {tagsField}
             </>
           )}
@@ -367,7 +380,8 @@ export function TransactionForm({
           {mode === 'standard' ? categoryField : destinationField}
           {dateField}
           {(mode === 'standard' || onModeChange) && (
-            <MoreOptions defaultOpen={mode === 'transfer' || !!initialValues?.notes}>
+            <MoreOptions defaultOpen={mode === 'transfer' || !!initialValues?.notes || !!initialValues?.recurringId}>
+              {mode === 'standard' && recurringField}
               {mode === 'standard' && tagsField}
               {mode === 'standard' && notesField}
               {mode === 'standard' && pendingField}

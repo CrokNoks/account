@@ -13,6 +13,8 @@ export interface CreateTransactionCommand {
   reconciled?: boolean;
   pending?: boolean;
   tagIds?: string[];
+  /** Récurrente réglée par la transaction (le serveur pose le lien et l'échéance). */
+  recurringId?: string;
 }
 
 export function useCreateTransaction() {

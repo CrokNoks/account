@@ -12,6 +12,7 @@ import { usePeriodSwitchNotice } from '../model/use-period-switch-notice';
 import { TransactionForm, TransactionFormValues } from './transaction-form';
 import { Transaction } from '../model/types';
 import { notesUpdate } from '../model/notes';
+import { currentRecurringId, recurringUpdate } from '../model/recurring-choice';
 
 export function EditTransactionDialog({ transaction, open, onOpenChange }: { transaction: Transaction, open: boolean, onOpenChange: (o: boolean) => void }) {
   const t = useTranslations('Transactions');
@@ -40,6 +41,8 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
       return;
     }
     const notes = notesUpdate(values.notes, transaction.notes);
+    // Trois intentions : absent (choix inchangé), null (détacher), identifiant (rattacher).
+    const recurringId = recurringUpdate(values.recurringId, currentRecurringId(transaction.metadata));
     updateTransaction({
       accountId: activeAccountId,
       id: transaction.id,
@@ -52,6 +55,7 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
         pending: values.pending,
         // Absent tant que le champ n'a pas été touché : le commentaire existant n'est jamais écrasé.
         ...(notes !== undefined && { notes }),
+        ...(recurringId !== undefined && { recurringId }),
       }
     }, {
       onSuccess: (result) => {
@@ -79,6 +83,7 @@ export function EditTransactionDialog({ transaction, open, onOpenChange }: { tra
               amount: centsToInputString(BigInt(transaction.amount), locale),
               pending: transaction.pending,
               notes: transaction.notes || '',
+              recurringId: currentRecurringId(transaction.metadata),
             }}
             reconciled={transaction.reconciled}
             onSubmit={handleSubmit}

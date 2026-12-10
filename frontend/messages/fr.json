@@ -323,6 +323,7 @@
       "category": "Catégorie",
       "amount": "Montant",
       "reconciled": "Pointé",
+      "recurring": "Récurrente",
       "pending": "En attente / Pré-auth"
     },
     "empty": "Aucune transaction trouvée",
@@ -381,7 +382,10 @@
       "select_destination": "Sélectionner le compte de destination...",
       "no_other_account": "Aucun autre compte disponible",
       "excluded_from_forecast": "Exclu du solde à venir",
-      "pending_unavailable_reconciled": "Indisponible : la transaction est déjà pointée"
+      "pending_unavailable_reconciled": "Indisponible : la transaction est déjà pointée",
+      "recurring_none": "Aucune",
+      "recurring_hint": "Règle l'occurrence de la récurrente la plus proche de la date : elle n'est plus comptée en double.",
+      "recurring_option": "{description} (le {day})"
     },
     "transfer_created": "Virement « {description} » créé",
     "transaction_added": "Opération « {description} » ajoutée",

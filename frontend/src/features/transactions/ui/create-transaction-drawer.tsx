@@ -101,6 +101,7 @@ export function CreateTransactionDrawer() {
         pending: values.pending,
         tagIds: values.tagIds,
         notes: normalizeNotes(values.notes) ?? undefined,
+        ...(values.recurringId && { recurringId: values.recurringId }),
       }, {
         ...release,
         onSuccess: (result) => {

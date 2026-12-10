@@ -3,11 +3,14 @@ import { apiClient } from '@/shared/api/api-client';
 import { Transaction } from '../model/types';
 import { extractPeriodSwitch } from '../model/period-switch';
 
+/** `recurringId` : absent = rattachement inchangé, `null` = détacher, identifiant = rattacher. */
+export type UpdateTransactionData = Partial<Transaction> & { recurringId?: string | null };
+
 export function useUpdateTransaction() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ accountId, id, data }: { accountId: string, id: string, data: Partial<Transaction> }) => {
+    mutationFn: async ({ accountId, id, data }: { accountId: string, id: string, data: UpdateTransactionData }) => {
       const { data: result } = await apiClient.patch(`/${accountId}/transactions/${id}`, data);
       return result;
     },

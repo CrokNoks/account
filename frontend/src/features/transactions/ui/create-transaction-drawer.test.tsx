@@ -7,6 +7,7 @@ const createTransaction = vi.fn();
 const createTransfer = vi.fn();
 let formAmount = '';
 let formNotes: string | undefined;
+let formRecurring: string | undefined;
 let formDirection: 'expense' | 'income' | undefined;
 let desktop = true;
 
@@ -33,7 +34,7 @@ vi.mock('./transaction-form', () => ({
   TransactionForm: (p: { onSubmit: (v: unknown) => void; onAddAnother: (v: unknown) => void; onModeChange: (m: 'transfer') => void }) => {
     const values = {
       date: '2026-01-01', description: 'Test', categoryId: '', tagIds: [], amount: formAmount, pending: false,
-      direction: formDirection, destinationAccountId: 'acc-2', notes: formNotes,
+      direction: formDirection, destinationAccountId: 'acc-2', notes: formNotes, recurringId: formRecurring,
     };
     return (
       <>
@@ -52,6 +53,7 @@ beforeEach(() => {
   desktop = true;
   formDirection = undefined;
   formNotes = undefined;
+  formRecurring = undefined;
 });
 
 describe('CreateTransactionDrawer amount (bureau, signe tapé)', () => {
@@ -238,5 +240,23 @@ describe('CreateTransactionDrawer commentaire (CA1)', () => {
     render(<CreateTransactionDrawer />);
     fireEvent.click(screen.getByText('submit'));
     expect(createTransaction.mock.calls[0][0].notes).toBeUndefined();
+  });
+});
+
+describe('CreateTransactionDrawer rattachement à une récurrente', () => {
+  it('envoie recurringId quand une récurrente est choisie', () => {
+    formAmount = '-800';
+    formRecurring = 'rec-1';
+    render(<CreateTransactionDrawer />);
+    fireEvent.click(screen.getByText('submit'));
+    expect(createTransaction.mock.calls[0][0].recurringId).toBe('rec-1');
+  });
+
+  it('n\'envoie rien quand aucune récurrente n\'est choisie', () => {
+    formAmount = '-800';
+    formRecurring = '';
+    render(<CreateTransactionDrawer />);
+    fireEvent.click(screen.getByText('submit'));
+    expect('recurringId' in createTransaction.mock.calls[0][0]).toBe(false);
   });
 });

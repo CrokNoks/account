@@ -22,6 +22,7 @@ vi.mock('../api/use-create-transaction', () => ({
 vi.mock('../api/use-create-transfer', () => ({
   useCreateTransfer: () => ({ mutate: createTransfer, isPending: false }),
 }));
+vi.mock('@/features/recurring/api/use-recurring-transactions', () => ({ useRecurringTransactions: () => ({ data: [] }) }));
 vi.mock('../api/use-predict-category', () => ({ usePredictCategory: () => ({ mutate: vi.fn() }) }));
 vi.mock('@/features/accounts/api/use-accounts', () => ({
   useAccounts: () => ({ data: [{ id: 'acc-1', name: 'A' }, { id: 'acc-2', name: 'B' }] }),
