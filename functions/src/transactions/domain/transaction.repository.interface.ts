@@ -55,6 +55,15 @@ export abstract class TransactionRepository {
   /** Renvoie la ligne telle qu'enregistrée. */
   abstract save(transaction: Transaction): Promise<Transaction>;
   /**
+   * Enregistre la transaction (lien à une récurrente déjà posé dans `metadata`) ET supprime
+   * les factures `pending` de la même occurrence `removePendingIds`, dans une seule transaction
+   * base de données : les deux, ou aucune. Renvoie la ligne telle qu'enregistrée.
+   */
+  abstract saveRemovingPending(
+    transaction: Transaction,
+    removePendingIds: string[],
+  ): Promise<Transaction>;
+  /**
    * Enregistre le débit et le crédit d'un virement dans une seule transaction
    * base de données : les deux lignes sont écrites, ou aucune.
    */

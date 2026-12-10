@@ -315,6 +315,26 @@ export class SupabaseTransactionRepository implements TransactionRepository {
     return stored;
   }
 
+  async saveRemovingPending(
+    transaction: Transaction,
+    removePendingIds: string[],
+  ): Promise<Transaction> {
+    // Fonction SQL save_transaction_removing_pending : écriture + suppression des pending de la
+    // même occurrence dans une seule transaction base (42501 : lecture seule, rien n'est écrit).
+    const { error } = await this.supabase.rpc(
+      'save_transaction_removing_pending',
+      {
+        p_transaction: toTransactionPayload(transaction),
+        p_remove_ids: removePendingIds,
+      },
+    );
+
+    if (error) throw toDomainError(error);
+
+    const [stored] = await this.readBack([transaction]);
+    return stored;
+  }
+
   async saveTransfer(
     debit: Transaction,
     credit: Transaction,

@@ -255,6 +255,30 @@ describe('SupabaseTransactionRepository atomic writes', () => {
     });
   });
 
+  describe('saveRemovingPending', () => {
+    it('calls save_transaction_removing_pending once with the transaction and the ids to remove', async () => {
+      const { repository, rpc } = repoWith(null);
+      const t = tx({ tagIds: ['tag-1'] });
+
+      await repository.saveRemovingPending(t, ['p-1']);
+
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc.mock.calls[0][0]).toBe('save_transaction_removing_pending');
+      expect(rpc.mock.calls[0][1]).toMatchObject({
+        p_transaction: { id: t.id, tag_ids: ['tag-1'] },
+        p_remove_ids: ['p-1'],
+      });
+    });
+
+    it('turns an RLS refusal (42501) into a ForbiddenError', async () => {
+      const { repository } = repoWith({ code: '42501', message: 'rls' });
+
+      await expect(
+        repository.saveRemovingPending(tx(), ['p-1']),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
   describe('updateMany', () => {
     it('calls update_transactions once with every transaction and its tags', async () => {
       const { repository, rpc } = repoWith(null);
