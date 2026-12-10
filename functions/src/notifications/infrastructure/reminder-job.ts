@@ -13,10 +13,12 @@ function required(name: string): string {
 }
 
 /** Assemble et lance la tâche quotidienne (hors Nest : pas de requête, pas de token utilisateur). */
-export async function runEntryReminderJob(): Promise<ReminderRunSummary> {
+export async function runEntryReminderJob(
+  secrets: { serviceRoleKey?: string; vapidPrivateKey?: string } = {},
+): Promise<ReminderRunSummary> {
   const supabase = createClient(
     required('SUPABASE_URL'),
-    required('SUPABASE_SERVICE_ROLE_KEY'),
+    secrets.serviceRoleKey || required('SUPABASE_SERVICE_ROLE_KEY'),
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
   const useCase = new SendEntryRemindersUseCase(
@@ -24,7 +26,7 @@ export async function runEntryReminderJob(): Promise<ReminderRunSummary> {
     new WebPushSender({
       subject: required('VAPID_SUBJECT'),
       publicKey: required('VAPID_PUBLIC_KEY'),
-      privateKey: required('VAPID_PRIVATE_KEY'),
+      privateKey: secrets.vapidPrivateKey || required('VAPID_PRIVATE_KEY'),
     }),
   );
   return useCase.execute();

@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { defineSecret } from 'firebase-functions/params';
 import { runEntryReminderJob } from './notifications/infrastructure/reminder-job';
 import { globalPipes } from './shared/infrastructure/route-id.pipe';
 import { globalFilters } from './shared/infrastructure/validation-log.filter';
@@ -62,6 +63,10 @@ export const api = onRequest(
   },
 );
 
+// Secrets liés à la seule tâche : l'API n'y a pas accès.
+const serviceRoleKey = defineSecret('SUPABASE_SERVICE_ROLE_KEY');
+const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
+
 // Rappel de saisie : tous les jours à 9 h (Europe/Paris)
 export const dailyEntryReminder = onSchedule(
   {
@@ -69,9 +74,13 @@ export const dailyEntryReminder = onSchedule(
     schedule: '0 9 * * *',
     timeZone: 'Europe/Paris',
     retryCount: 0,
+    secrets: [serviceRoleKey, vapidPrivateKey],
   },
   async () => {
-    const summary = await runEntryReminderJob();
+    const summary = await runEntryReminderJob({
+      serviceRoleKey: serviceRoleKey.value(),
+      vapidPrivateKey: vapidPrivateKey.value(),
+    });
     console.log(`[dailyEntryReminder] ${JSON.stringify(summary)}`);
   },
 );
