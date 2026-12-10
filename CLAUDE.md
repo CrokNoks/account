@@ -31,7 +31,7 @@ Stack, commandes, environnement et déploiement du projet : @PROJET.md
 
 ## Skills (.claude/skills)
 
-nestjs, nextjs (conventions génériques de stack ; le propre du projet est dans `PROJET.md`) · doc-existant · mini-spec · point-de-controle · review-diff · commit
+nestjs, nextjs (conventions génériques de stack ; le propre du projet est dans `PROJET.md`) · fiche-projet (crée `CLAUDE.md` via /init et `PROJET.md` s'ils manquent ; lancé d'office par les workflows) · doc-existant · mini-spec · point-de-controle · review-diff · commit
 
 ## Workflows
 
