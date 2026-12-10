@@ -855,5 +855,15 @@
     "overwrite_partial_error": "La période est enregistrée, mais les montants par défaut n'ont pas été mis à jour. Cliquez de nouveau pour réessayer.",
     "overwrite_error": "Les montants par défaut n'ont pas été mis à jour. Réessayez.",
     "discard_confirm": "Vous avez des budgets non enregistrés. Les abandonner ?"
+  },
+  "EntryReminder": {
+    "title": "Rappel de saisie",
+    "description": "Une notification vers 9 h si vous n'avez rien saisi depuis la veille, sur cet appareil.",
+    "enabled": "Activé sur cet appareil : notification vers 9 h si rien n'a été saisi depuis la veille.",
+    "enable": "Activer",
+    "disable": "Désactiver",
+    "denied": "Les notifications sont bloquées pour ce site : autorisez-les dans les réglages du navigateur.",
+    "unsupported": "Notifications non disponibles ici. Sur iPhone, ajoutez d'abord l'application à l'écran d'accueil.",
+    "error": "Impossible de modifier le rappel pour le moment."
   }
 }

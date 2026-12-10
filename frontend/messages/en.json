@@ -855,5 +855,15 @@
     "overwrite_partial_error": "The period is saved, but the default amounts were not updated. Click again to retry.",
     "overwrite_error": "The default amounts were not updated. Try again.",
     "discard_confirm": "You have unsaved budgets. Discard them?"
+  },
+  "EntryReminder": {
+    "title": "Entry reminder",
+    "description": "A notification around 9 am if you haven't entered anything since yesterday, on this device.",
+    "enabled": "On for this device: notification around 9 am if nothing was entered since yesterday.",
+    "enable": "Enable",
+    "disable": "Disable",
+    "denied": "Notifications are blocked for this site: allow them in your browser settings.",
+    "unsupported": "Notifications are not available here. On iPhone, add the app to your home screen first.",
+    "error": "Could not change the reminder right now."
   }
 }

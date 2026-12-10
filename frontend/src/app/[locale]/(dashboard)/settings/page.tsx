@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
+import { EntryReminderCard } from '@/features/notifications/ui/entry-reminder-card';
 import { SETTINGS_PAGES } from '@/shared/ui/layout/nav-config';
 
 export default function SettingsPage() {
@@ -26,6 +27,7 @@ export default function SettingsPage() {
           </li>
         ))}
       </ul>
+      <EntryReminderCard />
     </div>
   );
 }
