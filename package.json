@@ -1,6 +1,6 @@
 {
   "name": "account-v2",
-  "version": "4.18.1",
+  "version": "4.19.0",
   "description": "Personal finance manager with Supabase and NestJS",
   "keywords": [
     "personal-finance",
