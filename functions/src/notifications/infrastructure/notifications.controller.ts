@@ -8,6 +8,11 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import {
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
+} from 'class-validator';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -19,7 +24,18 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
+import { isAllowedPushEndpoint } from '../domain/push-endpoint';
 import { PushSubscriptionRepository } from '../domain/push-subscription.repository.interface';
+
+@ValidatorConstraint({ name: 'allowedPushEndpoint' })
+class AllowedPushEndpoint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return isAllowedPushEndpoint(value);
+  }
+  defaultMessage(): string {
+    return 'endpoint must be a web push service URL (FCM, Apple, Mozilla, Windows)';
+  }
+}
 
 export class PushKeysDto {
   @IsString()
@@ -37,7 +53,7 @@ export class PushKeysDto {
 
 /** Même forme que `PushSubscription.toJSON()` du navigateur. */
 export class SubscribePushDto {
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @Validate(AllowedPushEndpoint)
   @MaxLength(2000)
   @ApiProperty()
   endpoint: string;

@@ -28,6 +28,14 @@ export class WebPushSender implements PushSender {
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) return 'expired';
+      // Clés p256dh/auth invalides : web-push refuse avant tout envoi HTTP, l'abonnement est inutilisable.
+      if (
+        status === undefined &&
+        error instanceof Error &&
+        /^The subscription (p256dh|auth) value/.test(error.message)
+      ) {
+        return 'expired';
+      }
       throw error;
     }
   }

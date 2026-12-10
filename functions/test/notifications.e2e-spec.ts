@@ -3,7 +3,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { auth, createE2EApp, Mocks } from './e2e-app';
 
-const ENDPOINT = 'https://push.example.com/send/abc';
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc';
 const BODY = { endpoint: ENDPOINT, keys: { p256dh: 'pk', auth: 'ak' } };
 
 describe('Notifications routes (e2e)', () => {
@@ -44,6 +44,10 @@ describe('Notifications routes (e2e)', () => {
     ['sans clés', { endpoint: ENDPOINT }],
     ['clés vides', { endpoint: ENDPOINT, keys: { p256dh: '', auth: 'a' } }],
     ['endpoint non https', { ...BODY, endpoint: 'http://x.example.com' }],
+    [
+      'hôte hors services push',
+      { ...BODY, endpoint: 'https://push.example.com/x' },
+    ],
     ['endpoint absent', { keys: BODY.keys }],
   ])('rejette un abonnement invalide (%s)', async (_label, body) => {
     await http()
