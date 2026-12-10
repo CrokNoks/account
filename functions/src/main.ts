@@ -3,6 +3,8 @@ import { AppModule } from './app.module';
 import { INestApplication } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { runEntryReminderJob } from './notifications/infrastructure/reminder-job';
 import { globalPipes } from './shared/infrastructure/route-id.pipe';
 import { globalFilters } from './shared/infrastructure/validation-log.filter';
 import express from 'express';
@@ -57,6 +59,20 @@ export const api = onRequest(
     }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     cachedApp(req as any, res as any);
+  },
+);
+
+// Rappel de saisie : tous les jours à 9 h (Europe/Paris)
+export const dailyEntryReminder = onSchedule(
+  {
+    region: 'europe-west1',
+    schedule: '0 9 * * *',
+    timeZone: 'Europe/Paris',
+    retryCount: 0,
+  },
+  async () => {
+    const summary = await runEntryReminderJob();
+    console.log(`[dailyEntryReminder] ${JSON.stringify(summary)}`);
   },
 );
 
