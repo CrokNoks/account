@@ -50,3 +50,9 @@ Lire la table avec la clé service directement (`.from(...)`) : plus simple mais
 | `lastRunAt` à 23 h 30 Paris la veille (UTC = même jour) | pas already-run | fuseau |
 | SQL : `pending` seul, compte partagé `read`, partagé `write`, étranger | latest_creation_at selon CA3, CA5 | |
 | SQL : `service_role` seul peut appeler | anon/authenticated refusés | accès étroit |
+
+## Écarts à la conception (après garde-fou)
+- La table a aussi une politique SELECT sur ses propres lignes (un `DELETE` filtré exige la lecture) ; aucune lecture des abonnements des autres.
+- Retour arrière : revert + déploiement `firebase deploy --force` supprime la tâche planifiée (plus de suppression manuelle dans Cloud Scheduler).
+- Si l'envoi échoue un jour, le rappel du jour est perdu pour cet appareil (le passage n'est pas marqué, mais la fenêtre de 48 h peut ensuite compter une saisie) : accepté.
+- `SUPABASE_SERVICE_ROLE_KEY` et `VAPID_PRIVATE_KEY` sont des secrets Firebase (`defineSecret`) liés à la seule tâche ; ni `.env` commun ni workflow. Endpoint d'abonnement limité aux hôtes des services push ; des clés p256dh/auth invalides suppriment l'abonnement.
