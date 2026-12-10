@@ -1,0 +1,165 @@
+@api = http://localhost:{{port}}
+@supabase = http://127.0.0.1:54321
+@anon = sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+@ts = {{$timestamp}}
+
+# Local stack only (npx httpyac send --all functions/http/rappel-de-saisie.http --var port=8090).
+# Disposable users created by the file. Alice enables the reminder on a device, Bob on another one, Carol is anonymous-like (no subscription).
+# Requires VAPID_PUBLIC_KEY in functions/.env for the public-key route.
+
+### Alice
+# @name aliceLogin
+POST {{supabase}}/auth/v1/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{"email":"alice-rappel-{{ts}}@test.local","password":"Test-1234!"}
+
+?? status == 200
+
+### Bob
+# @name bobLogin
+POST {{supabase}}/auth/v1/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{"email":"bob-rappel-{{ts}}@test.local","password":"Test-1234!"}
+
+?? status == 200
+
+### Anonymous cannot read the public key
+GET {{api}}/notifications/public-key
+
+?? status == 401
+
+### Alice reads the public key
+# @ref aliceLogin
+GET {{api}}/notifications/public-key
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.publicKey.length > 20
+
+### Anonymous cannot subscribe
+POST {{api}}/notifications/subscription
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-{{ts}}","keys":{"p256dh":"BAAA","auth":"aaaa"}}
+
+?? status == 401
+
+### Alice subscribes her device (CA4, CA8)
+# @ref aliceLogin
+POST {{api}}/notifications/subscription
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-{{ts}}","keys":{"p256dh":"BAAA","auth":"aaaa"}}
+
+?? status == 204
+
+### Alice subscribes a second device
+# @ref aliceLogin
+POST {{api}}/notifications/subscription
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-tablet-{{ts}}","keys":{"p256dh":"BAAB","auth":"aaab"}}
+
+?? status == 204
+
+### Alice repeats the first subscription (no duplicate)
+# @ref aliceLogin
+POST {{api}}/notifications/subscription
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-{{ts}}","keys":{"p256dh":"BAAA","auth":"aaaa"}}
+
+?? status == 204
+
+### Invalid subscription is rejected
+# @ref aliceLogin
+POST {{api}}/notifications/subscription
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"http://insecure.example.com/x","keys":{"p256dh":"BAAA","auth":"aaaa"}}
+
+?? status == 400
+
+### Alice sees her two devices through RLS
+# @ref aliceLogin
+GET {{supabase}}/rest/v1/push_subscriptions?select=endpoint
+apikey: {{anon}}
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### Bob sees none of Alice's devices
+# @ref bobLogin
+GET {{supabase}}/rest/v1/push_subscriptions?select=endpoint
+apikey: {{anon}}
+Authorization: Bearer {{bobLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+### Bob tries to delete Alice's device: accepted but nothing removed
+# @ref bobLogin
+DELETE {{api}}/notifications/subscription
+Authorization: Bearer {{bobLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-{{ts}}"}
+
+?? status == 204
+
+### Alice still has her two devices
+# @ref aliceLogin
+GET {{supabase}}/rest/v1/push_subscriptions?select=endpoint
+apikey: {{anon}}
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### Alice cannot call the task function
+# @ref aliceLogin
+POST {{supabase}}/rest/v1/rpc/push_reminder_candidates
+apikey: {{anon}}
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 403
+
+### Anonymous cannot call the task function
+POST {{supabase}}/rest/v1/rpc/push_reminder_candidates
+apikey: {{anon}}
+Content-Type: application/json
+
+{}
+
+?? status == 401
+
+### Alice disables the reminder on the first device (CA4)
+# @ref aliceLogin
+DELETE {{api}}/notifications/subscription
+Authorization: Bearer {{aliceLogin.access_token}}
+Content-Type: application/json
+
+{"endpoint":"https://push.example.com/alice-{{ts}}"}
+
+?? status == 204
+
+### Alice has one device left
+# @ref aliceLogin
+GET {{supabase}}/rest/v1/push_subscriptions?select=endpoint
+apikey: {{anon}}
+Authorization: Bearer {{aliceLogin.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1

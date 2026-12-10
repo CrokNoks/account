@@ -14,6 +14,7 @@ import { TagRepository } from '../src/tags/domain/tag.repository.interface';
 import { TransactionRepository } from '../src/transactions/domain/transaction.repository.interface';
 import { SmartRuleRepository } from '../src/smart-rules/domain/smart-rule.repository.interface';
 import { IgnoredAnomalyRepository } from '../src/reporting/domain/ignored-anomaly.repository.interface';
+import { PushSubscriptionRepository } from '../src/notifications/domain/push-subscription.repository.interface';
 import { globalPipes } from '../src/shared/infrastructure/route-id.pipe';
 import { globalFilters } from '../src/shared/infrastructure/validation-log.filter';
 
@@ -77,6 +78,7 @@ export const REPOSITORIES = {
   transactions: TransactionRepository,
   smartRules: SmartRuleRepository,
   ignoredAnomalies: IgnoredAnomalyRepository,
+  pushSubscriptions: PushSubscriptionRepository,
 } as const;
 
 export type Mocks = Record<keyof typeof REPOSITORIES, Mocked>;

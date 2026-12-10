@@ -14,6 +14,7 @@ import { ReportingModule } from './reporting/reporting.module';
 import { RecurringModule } from './recurring/recurring.module';
 import { TagsModule } from './tags/tags.module';
 import { SmartRulesModule } from './smart-rules/smart-rules.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { SmartRulesModule } from './smart-rules/smart-rules.module';
     RecurringModule,
     TagsModule,
     SmartRulesModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
