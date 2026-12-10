@@ -19,19 +19,41 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Ouvre /transactions sans jamais lever : focus d'abord (l'activation utilisateur
+// ne survit pas aux await), navigate si la fenêtre sait le faire, sinon openWindow.
+async function openTransactions() {
+  const target = new URL('/transactions', self.location.origin).href;
+  let windows = [];
+  try {
+    windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  } catch {
+    windows = [];
+  }
+  const client = windows.find((c) => c.url && c.url.startsWith(self.location.origin)) || windows[0];
+  if (client) {
+    let focused = true;
+    try {
+      await client.focus();
+    } catch {
+      focused = false;
+    }
+    if (focused && 'navigate' in client) {
+      try {
+        await client.navigate(target);
+        return;
+      } catch {
+        // client non contrôlé : navigate refusé, repli ci-dessous
+      }
+    }
+  }
+  try {
+    await self.clients.openWindow(target);
+  } catch {
+    // rien de plus à tenter
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(
-    (async () => {
-      const target = new URL('/transactions', self.location.origin).href;
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of windows) {
-        if ('navigate' in client) {
-          await client.navigate(target);
-          return client.focus();
-        }
-      }
-      return self.clients.openWindow(target);
-    })(),
-  );
+  event.waitUntil(openTransactions());
 });
