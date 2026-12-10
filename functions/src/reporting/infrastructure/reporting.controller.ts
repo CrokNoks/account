@@ -55,6 +55,11 @@ import {
 } from '../application/get-anomalies.use-case';
 import { IgnoreAnomalyUseCase } from '../application/ignore-anomaly.use-case';
 import {
+  GetUndeclaredSubscriptionsUseCase,
+  UndeclaredSubscription,
+} from '../application/get-undeclared-subscriptions.use-case';
+import { IgnoreSubscriptionUseCase } from '../application/ignore-subscription.use-case';
+import {
   GetOverrunsByPeriodUseCase,
   OverrunsByPeriodResponse,
 } from '../application/get-overruns-by-period.use-case';
@@ -89,7 +94,10 @@ import {
   Max,
   Min,
   IsUUID,
+  MaxLength,
+  Matches,
 } from 'class-validator';
+import { IsCents } from '../../shared/infrastructure/is-cents.decorator';
 import { Type } from 'class-transformer';
 
 export class PeriodQueryDto {
@@ -186,6 +194,28 @@ export class IgnoreAnomalyDto {
   @IsIn(['duplicate', 'outlier'])
   @ApiProperty({ enum: ['duplicate', 'outlier'] })
   type: 'duplicate' | 'outlier';
+}
+
+export class IgnoreSubscriptionDto {
+  @IsString()
+  @MaxLength(255)
+  @Matches(/\S/, { message: 'Label is required' })
+  @ApiProperty()
+  normalizedLabel: string;
+
+  @IsCents()
+  @ApiProperty({ description: 'Amount in cents (sign ignored)' })
+  amount: string;
+}
+
+class UndeclaredSubscriptionDto implements UndeclaredSubscription {
+  @ApiProperty() normalizedLabel: string;
+  @ApiProperty() label: string;
+  @ApiProperty({ description: 'Amount in cents, sign of the last occurrence' })
+  amount: string;
+  @ApiProperty({ nullable: true }) categoryId: string | null;
+  @ApiProperty() dayOfMonth: number;
+  @ApiProperty() occurrences: number;
 }
 
 class AnomalyDto implements Anomaly {
@@ -364,6 +394,8 @@ export class ReportingController {
     private readonly getCalendarDataUseCase: GetCalendarDataUseCase,
     private readonly getAnomaliesUseCase: GetAnomaliesUseCase,
     private readonly ignoreAnomalyUseCase: IgnoreAnomalyUseCase,
+    private readonly getUndeclaredSubscriptionsUseCase: GetUndeclaredSubscriptionsUseCase,
+    private readonly ignoreSubscriptionUseCase: IgnoreSubscriptionUseCase,
     private readonly getOverrunsByPeriodUseCase: GetOverrunsByPeriodUseCase,
     private readonly getCategoryOverrunsChartUseCase: GetCategoryOverrunsChartUseCase,
     private readonly getSpendingPaceUseCase: GetSpendingPaceUseCase,
@@ -408,6 +440,35 @@ export class ReportingController {
       accountId,
       dto.transactionIds,
       dto.type,
+    );
+    return { success: true };
+  }
+
+  @Get('reporting/subscriptions')
+  @ApiOperation({
+    summary:
+      'Series of expenses repeating monthly and not declared as recurring',
+  })
+  @ApiResponse({ status: 200, type: [UndeclaredSubscriptionDto] })
+  async getSubscriptions(
+    @Param('accountId') accountId: string,
+  ): Promise<UndeclaredSubscriptionDto[]> {
+    return this.getUndeclaredSubscriptionsUseCase.execute(accountId);
+  }
+
+  @Post('reporting/subscriptions/ignore')
+  @ApiOperation({
+    summary: 'Ignore a series of undeclared subscription for good',
+  })
+  @ApiResponse({ status: 201 })
+  async ignoreSubscription(
+    @Param('accountId') accountId: string,
+    @Body() dto: IgnoreSubscriptionDto,
+  ): Promise<{ success: boolean }> {
+    await this.ignoreSubscriptionUseCase.execute(
+      accountId,
+      dto.normalizedLabel,
+      parseCents(dto.amount),
     );
     return { success: true };
   }

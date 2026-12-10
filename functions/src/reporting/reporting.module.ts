@@ -15,6 +15,8 @@ import { GetTagDetailsUseCase } from './application/get-tag-details.use-case';
 import { GetCalendarDataUseCase } from './application/get-calendar-data.use-case';
 import { GetAnomaliesUseCase } from './application/get-anomalies.use-case';
 import { IgnoreAnomalyUseCase } from './application/ignore-anomaly.use-case';
+import { GetUndeclaredSubscriptionsUseCase } from './application/get-undeclared-subscriptions.use-case';
+import { IgnoreSubscriptionUseCase } from './application/ignore-subscription.use-case';
 import { GetOverrunsByPeriodUseCase } from './application/get-overruns-by-period.use-case';
 import { GetCategoryOverrunsChartUseCase } from './application/get-category-overruns-chart.use-case';
 import { GetSpendingPaceUseCase } from './application/get-spending-pace.use-case';
@@ -53,6 +55,8 @@ import { ReportingController } from './infrastructure/reporting.controller';
     GetCalendarDataUseCase,
     GetAnomaliesUseCase,
     IgnoreAnomalyUseCase,
+    GetUndeclaredSubscriptionsUseCase,
+    IgnoreSubscriptionUseCase,
     GetOverrunsByPeriodUseCase,
     GetCategoryOverrunsChartUseCase,
     GetSpendingPaceUseCase,

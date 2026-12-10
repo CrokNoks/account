@@ -1,0 +1,287 @@
+# Abonnements non déclarés : GET reporting/subscriptions, POST reporting/subscriptions/ignore, création via POST recurring.
+# Lancement : npx httpyac send --all http/abonnements-non-declares.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+# Les dates sont relatives à aujourd'hui : le 5 des trois derniers mois civils précédents.
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+{{
+  const now = new Date();
+  const fmt = (back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 5)).toISOString().slice(0, 10);
+  exports.d3 = fmt(3);
+  exports.d2 = fmt(2);
+  exports.d1 = fmt(1);
+}}
+
+### Propriétaire jetable
+# @name owner
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "abo-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Lecteur (compte partagé en lecture seule)
+# @name reader
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "abo-lecteur-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur sans accès
+# @name stranger
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "abo-autre-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "abo-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Partage en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### Catégorie
+# @name cat
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Abonnements", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Netflix (série) : 3 mois, libellés variables, -13,99
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d3}}", "description": "PRLV 4521 NETFLIX", "amount": "-1399", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d2}}", "description": "prlv 8830  netflix", "amount": "-1399", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d1}}", "description": "Prlv 12 Netflix", "amount": "-1399", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+### Spotify (série à ignorer) : 3 mois, -9,99
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d3}}", "description": "SPOTIFY 1", "amount": "-999", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d2}}", "description": "SPOTIFY 2", "amount": "-999", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d1}}", "description": "SPOTIFY 3", "amount": "-999", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+### Canal (déjà déclarée « Canal » en récurrente, libellé bancaire différent)
+# @name recurringCanal
+POST {{baseUrl}}/{{account.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{cat.id}}", "description": "Canal", "amount": "-2500", "dayOfMonth": 5 }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d3}}", "description": "PRLV 77 CANAL", "amount": "-2500", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d2}}", "description": "PRLV 78 CANAL", "amount": "-2500", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d1}}", "description": "PRLV 79 CANAL", "amount": "-2500", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+### Amazon : 2 occurrences dans le même mois, montant identique (jamais proposée)
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d1}}", "description": "AMAZON", "amount": "-500", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+###
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "{{d1}}", "description": "AMAZON", "amount": "-500", "categoryId": "{{cat.id}}" }
+
+?? status == 201
+
+### CA1, CA2, CA5 : Netflix et Spotify proposées ; Canal (déclarée) et Amazon absentes
+# @name proposals
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains prlv netflix
+?? body contains "amount":"-1399"
+?? body contains "dayOfMonth":5
+?? body contains "categoryId":"{{cat.id}}"
+?? body contains spotify
+?? js response.parsedBody.length == 2
+?? js JSON.stringify(response.parsedBody).includes('canal') == false
+?? js JSON.stringify(response.parsedBody).includes('amazon') == false
+
+### Autre utilisateur sans accès : rien (la RLS ne lui renvoie aucune ligne, comme les anomalies)
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+Authorization: Bearer {{stranger.access_token}}
+
+?? status == 200
+?? body == []
+
+### Anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+
+?? status == 401
+
+### Lecteur : ne peut pas ignorer (RLS)
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "spotify", "amount": "-999" }
+
+?? status >= 400
+
+### Autre utilisateur : ne peut pas ignorer
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{stranger.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "spotify", "amount": "-999" }
+
+?? status >= 400
+
+### Anonyme : ne peut pas ignorer
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Content-Type: application/json
+
+{ "normalizedLabel": "spotify", "amount": "-999" }
+
+?? status == 401
+
+### Libellé vide : 400
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "1234", "amount": "-999" }
+
+?? status == 400
+
+### CA7 : le propriétaire ignore Spotify
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "spotify", "amount": "-999" }
+
+?? status == 201
+
+### Ignorer deux fois : sans effet
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "SPOTIFY 9", "amount": "-999" }
+
+?? status == 201
+
+### CA7 : Spotify ne revient pas, Netflix reste
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains prlv netflix
+?? js response.parsedBody.length == 1
+
+### CA6 : création de la récurrente Netflix (libellé, montant signé, catégorie, jour de la dernière occurrence)
+# @name createdNetflix
+POST {{baseUrl}}/{{account.id}}/recurring
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{cat.id}}", "description": "Prlv 12 Netflix", "amount": "-1399", "dayOfMonth": 5 }
+
+?? status == 201
+
+### CA6 : Netflix n'est plus proposée
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body == []

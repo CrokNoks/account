@@ -1,7 +1,7 @@
 -- Clés d'anomalies ignorées : public.ignored_anomaly_keys (unicité, CHECK, RLS, cascade)
 -- et nettoyage de metadata.ignoredAnomalies par la migration.
 -- Lancement (Supabase local uniquement) : npm run test:sql
--- La migration 20261205100000_ignored_anomaly_keys.sql doit être appliquée. Tout est annulé (ROLLBACK).
+-- Les migrations 20261205100000_ignored_anomaly_keys.sql et 20261210110000_ignored_subscription_keys.sql doivent être appliquées. Tout est annulé (ROLLBACK).
 BEGIN;
 
 INSERT INTO auth.users (id, email) VALUES
@@ -55,7 +55,11 @@ INSERT INTO iak_state VALUES
   ('bad1',  pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'DUP-TRS-zzz')),
   ('bad2',  pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'XX-TRS-11111111-1111-4111-8111-111111111111')),
   ('bad3',  pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'DUP-ZZZ-11111111-1111-4111-8111-111111111111')),
-  ('cat',   pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'OUT-CAT-22222222-2222-4222-8222-222222222222'));
+  ('cat',   pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'OUT-CAT-22222222-2222-4222-8222-222222222222')),
+  ('sub',   pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'SUB-SER-0123456789abcdef0123456789abcdef')),
+  ('sub2',  pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'SUB-SER-01234567-89ab-cdef-0123-456789abcdef')),
+  ('sub_bad1', pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'DUP-SER-01234567-89ab-cdef-0123-456789abcdef')),
+  ('sub_bad2', pg_temp.ins('bbbbbbbb-0000-4000-8000-0000000000f1', 'SUB-SER-ZZZ'));
 -- Pas d'UPDATE ni de DELETE (aucune politique) : sans effet
 UPDATE public.ignored_anomaly_keys SET key = 'OUT-TRS-33333333-3333-4333-8333-333333333333';
 DELETE FROM public.ignored_anomaly_keys;
@@ -69,7 +73,11 @@ BEGIN
   ASSERT (SELECT v FROM iak_state WHERE k = 'bad2') = '23514', 'clé mal formée refusée (code)';
   ASSERT (SELECT v FROM iak_state WHERE k = 'bad3') = '23514', 'clé mal formée refusée (cible)';
   ASSERT (SELECT v FROM iak_state WHERE k = 'cat') = 'ok', 'cible CAT acceptée';
-  ASSERT (SELECT count(*) FROM public.ignored_anomaly_keys WHERE account_id::text LIKE 'bbbbbbbb-0000-4000-8000-0000000000f_') = 3, 'ni UPDATE ni DELETE possibles : 3 clés intactes';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'sub') = '23514', 'SUB-SER sans la forme UUID refusée';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'sub2') = 'ok', 'clé de série SUB-SER-{forme uuid} acceptée';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'sub_bad1') = '23514', 'la cible SER est réservée à SUB';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'sub_bad2') = '23514', 'SUB-SER mal formée refusée';
+  ASSERT (SELECT count(*) FROM public.ignored_anomaly_keys WHERE account_id::text LIKE 'bbbbbbbb-0000-4000-8000-0000000000f_') = 4, 'ni UPDATE ni DELETE possibles : 4 clés intactes';
   ASSERT NOT EXISTS (SELECT 1 FROM public.ignored_anomaly_keys WHERE key LIKE 'OUT-TRS-3%'), 'aucune clé modifiée';
 END $$;
 
@@ -98,9 +106,9 @@ RESET ROLE;
 DO $$
 BEGIN
   ASSERT (SELECT v FROM iak_state WHERE k = 'writer') = 'ok', 'partage write : insertion ok';
-  ASSERT (SELECT v FROM iak_state WHERE k = 'writer_sees') = '3', 'partage write : voit les clés du compte A (2 + la sienne)';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'writer_sees') = '4', 'partage write : voit les clés du compte A (3 + la sienne)';
   ASSERT (SELECT v FROM iak_state WHERE k = 'reader') = '42501', 'partage read : insertion refusée';
-  ASSERT (SELECT v FROM iak_state WHERE k = 'reader_sees') = '3', 'partage read : lecture ok (compte A seulement)';
+  ASSERT (SELECT v FROM iak_state WHERE k = 'reader_sees') = '4', 'partage read : lecture ok (compte A seulement)';
   ASSERT (SELECT v FROM iak_state WHERE k = 'stranger') = '42501', 'étranger : insertion refusée';
   ASSERT (SELECT v FROM iak_state WHERE k = 'stranger_sees') = '0', 'étranger : 0 ligne';
 END $$;

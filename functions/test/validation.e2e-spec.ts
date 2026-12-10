@@ -85,6 +85,10 @@ describe('Request body validation (e2e)', () => {
         'post',
         '/00000000-0000-4000-8000-000000000101/reporting/anomalies/ignore',
       ],
+      [
+        'post',
+        '/00000000-0000-4000-8000-000000000101/reporting/subscriptions/ignore',
+      ],
     ] as const)('%s %s', async (method, url) => {
       const res = await http()[method](url).set(auth()).send({ foo: 'bar' });
 
@@ -1238,6 +1242,80 @@ describe('Request body validation (e2e)', () => {
         expect(options.page).toBe(2);
         expect(options.limit).toBe(5000);
       });
+    });
+  });
+
+  describe('reporting/subscriptions', () => {
+    const acc = '00000000-0000-4000-8000-000000000101';
+
+    it('POST ignore records the series key from the label and the amount', async () => {
+      await http()
+        .post(`/${acc}/reporting/subscriptions/ignore`)
+        .set(auth())
+        .send({ normalizedLabel: 'prlv netflix', amount: '-1399' })
+        .expect(201, { success: true });
+      expect(mocks.ignoredAnomalies.addKeys).toHaveBeenCalledWith(acc, [
+        expect.stringMatching(/^SUB-SER-[0-9a-f-]{36}$/),
+      ]);
+    });
+
+    it.each([
+      [{ normalizedLabel: '   ', amount: '-1399' }],
+      [{ normalizedLabel: '1234', amount: '-1399' }],
+      [{ normalizedLabel: 'netflix', amount: '13.99' }],
+      [{ amount: '-1399' }],
+    ])('POST ignore with %j answers 400 without writing', async (body) => {
+      await http()
+        .post(`/${acc}/reporting/subscriptions/ignore`)
+        .set(auth())
+        .send(body)
+        .expect(400);
+      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
+    });
+
+    it('GET answers the proposals, amount as text', async () => {
+      const day = (m: string) => new Date(`${m}T00:00:00Z`);
+      const t = (date: string) => ({
+        id: date,
+        accountId: acc,
+        categoryId: null,
+        date: day(date),
+        description: 'Netflix',
+        amount: BigInt(-1399),
+        pending: false,
+        reconciled: false,
+        metadata: undefined,
+        tagIds: [],
+      });
+      const now = new Date();
+      const month = (back: number) => {
+        const d = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 5),
+        );
+        return d.toISOString().slice(0, 10);
+      };
+      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
+        t(month(3)),
+        t(month(2)),
+        t(month(1)),
+      ]);
+      mocks.recurring.findAllByAccount.mockResolvedValue([]);
+      mocks.ignoredAnomalies.findKeysByAccount.mockResolvedValue(new Set());
+
+      const res = await http()
+        .get(`/${acc}/reporting/subscriptions`)
+        .set(auth())
+        .expect(200);
+      expect(res.body).toEqual([
+        {
+          normalizedLabel: 'netflix',
+          label: 'Netflix',
+          amount: '-1399',
+          categoryId: null,
+          dayOfMonth: 5,
+          occurrences: 3,
+        },
+      ]);
     });
   });
 });
