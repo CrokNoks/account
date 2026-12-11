@@ -862,7 +862,29 @@
     "overwritten": "Montants par défaut mis à jour",
     "overwrite_partial_error": "La période est enregistrée, mais les montants par défaut n'ont pas été mis à jour. Cliquez de nouveau pour réessayer.",
     "overwrite_error": "Les montants par défaut n'ont pas été mis à jour. Réessayez.",
-    "discard_confirm": "Vous avez des budgets non enregistrés. Les abandonner ?"
+    "discard_confirm": "Vous avez des budgets non enregistrés. Les abandonner ?",
+    "what_if_link": "Tester un « Et si »"
+  },
+  "WhatIfScreen": {
+    "title": "Et si",
+    "description": "Modifiez des budgets pour voir l’effet sur le prévu de fin de période. Rien n’est enregistré : tout est jeté en quittant cet écran.",
+    "no_active_period": "Aucune période active : rien à simuler.",
+    "saved_forecast": "Prévu enregistré",
+    "simulated_forecast": "Prévu simulé",
+    "calculating": "calcul en cours…",
+    "vs_saved": "{amount} par rapport au prévu enregistré",
+    "same_as_saved": "identique au prévu enregistré",
+    "simulation_error": "Simulation indisponible : réessayez en modifiant un montant.",
+    "reset": "Réinitialiser",
+    "category": "Catégorie",
+    "saved_budget": "Enregistré",
+    "simulated_budget": "Simulé",
+    "expenses_section": "Dépenses",
+    "income_section": "Revenus",
+    "budget_of": "Budget {name}",
+    "unreadable_amount": "Montant illisible : saisissez un nombre (ex. 12,50).",
+    "negative_amount": "Le budget ne peut pas être négatif.",
+    "empty": "Aucune catégorie pour cette période."
   },
   "EntryReminder": {
     "title": "Rappel de saisie",

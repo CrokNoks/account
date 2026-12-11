@@ -45,6 +45,7 @@ const ROUTES: readonly Route[] = [
   { path: '/projection', entry: '/', titleKey: 'projection' },
   { path: '/budgets', entry: '/budgets', titleKey: 'budgets' },
   { path: '/budgets/fixed', entry: '/budgets', titleKey: 'budgets' },
+  { path: '/budgets/what-if', entry: '/budgets', titleKey: 'budgets' },
   { path: '/echeances', entry: '/echeances', titleKey: 'due_dates' },
   { path: '/settings', entry: '/settings', titleKey: 'settings' },
   { path: '/accounts', entry: '/settings', titleKey: 'accounts' },

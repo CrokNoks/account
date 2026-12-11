@@ -862,7 +862,29 @@
     "overwritten": "Default amounts updated",
     "overwrite_partial_error": "The period is saved, but the default amounts were not updated. Click again to retry.",
     "overwrite_error": "The default amounts were not updated. Try again.",
-    "discard_confirm": "You have unsaved budgets. Discard them?"
+    "discard_confirm": "You have unsaved budgets. Discard them?",
+    "what_if_link": "Try a “What if”"
+  },
+  "WhatIfScreen": {
+    "title": "What if",
+    "description": "Change budgets to see the effect on the end-of-period forecast. Nothing is saved: everything is discarded when you leave this screen.",
+    "no_active_period": "No active period: nothing to simulate.",
+    "saved_forecast": "Saved forecast",
+    "simulated_forecast": "Simulated forecast",
+    "calculating": "calculating…",
+    "vs_saved": "{amount} compared with the saved forecast",
+    "same_as_saved": "same as the saved forecast",
+    "simulation_error": "Simulation unavailable: try again by changing an amount.",
+    "reset": "Reset",
+    "category": "Category",
+    "saved_budget": "Saved",
+    "simulated_budget": "Simulated",
+    "expenses_section": "Expenses",
+    "income_section": "Income",
+    "budget_of": "Budget {name}",
+    "unreadable_amount": "Unreadable amount: enter a number (e.g. 12.50).",
+    "negative_amount": "A budget cannot be negative.",
+    "empty": "No category for this period."
   },
   "EntryReminder": {
     "title": "Entry reminder",

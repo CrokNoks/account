@@ -18,6 +18,7 @@ const REACHED_BY: Record<string, { entry: string; via: 'entry' | 'settings' | 's
   '/projection': { entry: '/', via: 'link' },
   '/budgets': { entry: '/budgets', via: 'entry' },
   '/budgets/fixed': { entry: '/budgets', via: 'subpage' },
+  '/budgets/what-if': { entry: '/budgets', via: 'subpage' },
   '/echeances': { entry: '/echeances', via: 'entry' },
   '/accounts': { entry: '/settings', via: 'settings' },
   '/categories': { entry: '/settings', via: 'settings' },
