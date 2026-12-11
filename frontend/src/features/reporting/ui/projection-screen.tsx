@@ -24,6 +24,7 @@ export function formatAxisTick(cents: number, locale: string): string {
     style: 'currency',
     currency: 'EUR',
     notation: 'compact',
+    minimumFractionDigits: 0,
     maximumFractionDigits: 1,
   }).format(cents / 100);
 }

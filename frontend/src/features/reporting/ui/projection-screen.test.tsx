@@ -111,6 +111,8 @@ describe('Projection de fin de période', () => {
   it('formate les graduations de l\'axe des soldes en euros compacts', () => {
     expect(formatAxisTick(100000, 'fr').replace(/\s/g, '')).toBe('1k€');
     expect(formatAxisTick(-250000, 'fr').replace(/\s/g, '')).toContain('2,5k€');
+    expect(formatAxisTick(150000, 'fr').replace(/\s/g, '')).toBe('1,5k€');
+    expect(formatAxisTick(100000, 'en')).toBe('€1K');
     expect(formatAxisTick(50000, 'en')).toBe('€500');
   });
 
