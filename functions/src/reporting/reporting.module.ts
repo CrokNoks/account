@@ -23,6 +23,7 @@ import { GetSpendingPaceUseCase } from './application/get-spending-pace.use-case
 import { GetPeriodProjectionUseCase } from './application/get-period-projection.use-case';
 import { SimulatePeriodForecastUseCase } from './application/simulate-period-forecast.use-case';
 import { SimulateWhatIfCurveUseCase } from './application/simulate-what-if-curve.use-case';
+import { SimulateWhatIfNextPeriodUseCase } from './application/simulate-what-if-next-period.use-case';
 import { AccountReferencesModule } from '../shared/account-references.module';
 import { IgnoredAnomalyRepository } from './domain/ignored-anomaly.repository.interface';
 import { SupabaseIgnoredAnomalyRepository } from './infrastructure/supabase-ignored-anomaly.repository';
@@ -64,6 +65,7 @@ import { ReportingController } from './infrastructure/reporting.controller';
     GetPeriodProjectionUseCase,
     SimulatePeriodForecastUseCase,
     SimulateWhatIfCurveUseCase,
+    SimulateWhatIfNextPeriodUseCase,
   ],
 })
 export class ReportingModule {}

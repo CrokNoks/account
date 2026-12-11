@@ -88,6 +88,10 @@ import {
 import { BudgetInitDto } from '../../periods/infrastructure/periods.controller';
 import { parseCents } from '../../shared/domain/cents';
 import {
+  SimulateWhatIfNextPeriodUseCase,
+  WhatIfNextResponse,
+} from '../application/simulate-what-if-next-period.use-case';
+import {
   IsArray,
   ValidateNested,
   ArrayMaxSize,
@@ -137,6 +141,44 @@ export class WhatIfCurveDto {
   budgets?: BudgetInitDto[];
 }
 
+export class WhatIfNextBudgetDto {
+  @IsUUID()
+  @ApiProperty()
+  categoryId: string;
+
+  @IsCents()
+  @ApiProperty({ description: 'Montant en centimes (texte), signe conservé' })
+  amount: string;
+}
+
+export class WhatIfNextDto {
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WhatIfNextBudgetDto)
+  @ApiProperty({
+    type: [WhatIfNextBudgetDto],
+    required: false,
+    nullable: true,
+    description:
+      'Budgets simulés de l’active ; absent ou null = enregistrés, [] = aucun budget',
+  })
+  activeBudgets?: WhatIfNextBudgetDto[] | null;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WhatIfNextBudgetDto)
+  @ApiProperty({
+    type: [WhatIfNextBudgetDto],
+    required: false,
+    nullable: true,
+    description:
+      'Budgets simulés de la suivante ; absent ou null = montants par défaut, [] = aucun budget',
+  })
+  nextBudgets?: WhatIfNextBudgetDto[] | null;
+}
+
 class WhatIfCurvePointDto {
   @ApiProperty() date: string;
   @ApiProperty() balance: string;
@@ -154,6 +196,29 @@ class WhatIfCurveResponseDto implements WhatIfCurveResponse {
   saved?: WhatIfCurveLineDto;
   @ApiProperty({ type: WhatIfCurveLineDto, required: false, nullable: true })
   simulated?: WhatIfCurveLineDto | null;
+}
+
+class WhatIfNextLineDto extends WhatIfCurveLineDto {
+  @ApiProperty() startBalance: string;
+  @ApiProperty() forecastBalance: string;
+}
+
+class WhatIfNextDefaultDto {
+  @ApiProperty() categoryId: string;
+  @ApiProperty() amount: string;
+}
+
+class WhatIfNextResponseDto implements WhatIfNextResponse {
+  @ApiProperty({ enum: ['ok', 'no_end_date', 'no_previous'] })
+  status: 'ok' | 'no_end_date' | 'no_previous';
+  @ApiProperty({ required: false }) startDate?: string;
+  @ApiProperty({ required: false }) endDate?: string;
+  @ApiProperty({ type: [WhatIfNextDefaultDto], required: false })
+  defaults?: WhatIfNextDefaultDto[];
+  @ApiProperty({ type: WhatIfNextLineDto, required: false })
+  saved?: WhatIfNextLineDto;
+  @ApiProperty({ type: WhatIfNextLineDto, required: false, nullable: true })
+  simulated?: WhatIfNextLineDto | null;
 }
 
 class PeriodForecastSimulationResponseDto implements PeriodForecastSimulationResponse {
@@ -439,6 +504,7 @@ export class ReportingController {
     private readonly getPeriodProjectionUseCase: GetPeriodProjectionUseCase,
     private readonly simulatePeriodForecastUseCase: SimulatePeriodForecastUseCase,
     private readonly simulateWhatIfCurveUseCase: SimulateWhatIfCurveUseCase,
+    private readonly simulateWhatIfNextPeriodUseCase: SimulateWhatIfNextPeriodUseCase,
   ) {}
 
   @Get('reporting/overruns')
@@ -564,6 +630,33 @@ export class ReportingController {
             amount: parseCents(b.amountAllocated),
           }))
         : null,
+    });
+  }
+
+  @Post('periods/:periodId/reporting/what-if-next')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Simulated next period chained on the active one: start = simulated forecast of the active, day-by-day curve (read only)',
+  })
+  @ApiResponse({ status: 200, type: WhatIfNextResponseDto })
+  async getWhatIfNext(
+    @Param('accountId') accountId: string,
+    @Param('periodId') periodId: string,
+    @Body() dto: WhatIfNextDto,
+  ): Promise<WhatIfNextResponseDto> {
+    const toBudgets = (list?: WhatIfNextBudgetDto[] | null) =>
+      list
+        ? list.map((b) => ({
+            categoryId: b.categoryId,
+            amount: parseCents(b.amount),
+          }))
+        : null;
+    return this.simulateWhatIfNextPeriodUseCase.execute({
+      accountId,
+      periodId,
+      activeBudgets: toBudgets(dto.activeBudgets),
+      nextBudgets: toBudgets(dto.nextBudgets),
     });
   }
 
