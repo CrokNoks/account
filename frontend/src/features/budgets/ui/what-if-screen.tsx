@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
+import { toast } from 'sonner';
 import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import { usePeriodBudgets } from '@/features/periods/api/use-period-budgets';
 import { useBudgetBreakdown } from '@/features/reporting/api/use-budget-breakdown';
+import { useBudgetTemplates } from '@/features/periods/api/use-budget-templates';
+import { useSaveBudgetTemplates } from '@/features/periods/api/use-save-budget-templates';
 import { useReportingStats } from '@/features/reporting/api/use-reporting-stats';
 import { PeriodSubtitle } from '@/features/reporting/ui/period-subtitle';
 import { Button } from '@/components/ui/button';
@@ -19,6 +22,7 @@ import {
   Drafts,
   SavedBudget,
   buildBudgets,
+  buildTemplateItems,
   changedDrafts,
   directionsOf,
   displayValue,
@@ -30,7 +34,8 @@ const NO_BUDGETS: SavedBudget[] = [];
 
 /**
  * Espace « Et si » : simulation de budgets sur la période active, jetée en quittant l'écran.
- * Aucune écriture : seule la route de lecture `forecast-simulation` est appelée (le calcul est fait par l'API).
+ * Les budgets de période ne sont jamais écrits. Seule écriture possible : « Appliquer aux montants par défaut »,
+ * sur action confirmée (PUT budget-templates). Le calcul simulé est fait par l'API (`forecast-simulation`).
  */
 export function WhatIfScreen() {
   const formatCurrency = useFormatCurrency();
@@ -49,6 +54,10 @@ export function WhatIfScreen() {
 
   // Saisies locales : jamais persistées, perdues en quittant l'écran.
   const [drafts, setDrafts] = useState<Drafts>({});
+  const [applyError, setApplyError] = useState(false);
+  const submitting = useRef(false);
+  const { data: templateLines } = useBudgetTemplates(activeAccountId);
+  const { mutateAsync: saveTemplates, isPending: isApplying } = useSaveBudgetTemplates();
 
   const reference: SavedBudget[] = useMemo(
     () => (savedBudgets ?? NO_BUDGETS).map((b) => ({ categoryId: b.categoryId, amountAllocated: b.amountAllocated })),
@@ -80,6 +89,23 @@ export function WhatIfScreen() {
   const ready = savedBudgets !== undefined;
   const savedOf = (categoryId: string) => reference.find((b) => b.categoryId === categoryId)?.amountAllocated ?? '0';
   const abs = (cents: string) => (BigInt(cents) < BigInt(0) ? (-BigInt(cents)).toString() : cents);
+
+  // Copie la simulation (liste complète `full`) vers les montants par défaut : une ligne par catégorie du compte,
+  // 0 si absente. Rien d'autre n'est écrit ; la simulation reste affichée.
+  const onApply = async () => {
+    if (submitting.current || !activeAccountId || !active || !templateLines) return;
+    if (!confirm(t('apply_confirm'))) return;
+    submitting.current = true;
+    setApplyError(false);
+    try {
+      await saveTemplates({ accountId: activeAccountId, items: buildTemplateItems(templateLines.map((l) => l.categoryId), full) });
+      toast.success(t('applied'));
+    } catch {
+      setApplyError(true);
+    } finally {
+      submitting.current = false;
+    }
+  };
 
   const onEdit = (categoryId: string, text: string) => setDrafts((d) => ({ ...d, [categoryId]: text }));
 
@@ -140,7 +166,16 @@ export function WhatIfScreen() {
         <Button variant="outline" className="min-h-11" onClick={() => setDrafts({})} disabled={!dirty && Object.keys(drafts).length === 0}>
           {t('reset')}
         </Button>
+        <Button className="min-h-11" onClick={onApply} disabled={!active || !ready || !templateLines || isApplying}>
+          {isApplying ? t('applying') : t('apply')}
+        </Button>
       </div>
+
+      {applyError && (
+        <p role="alert" data-testid="apply-error" className="text-sm text-destructive">
+          {t('apply_error')}
+        </p>
+      )}
 
       {stats && (
         <Card data-testid="what-if-figures" className="grid grid-cols-2 gap-3 border-2 p-4 shadow-sm max-lg:p-3 lg:flex lg:flex-row lg:gap-x-8">

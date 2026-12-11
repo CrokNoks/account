@@ -22,7 +22,9 @@ const saved = [
   { id: 'b1', categoryId: 'e1', amountAllocated: '10000' },
   { id: 'b4', categoryId: 'i1', amountAllocated: '250000' },
   { id: 'b5', categoryId: 't1', amountAllocated: '-5000' },
+  { id: 'b9', categoryId: 'x9', amountAllocated: '7000' }, // catégorie archivée : absente de la liste des défauts
 ];
+const templateLines = ['e1', 'e3', 'i1', 't1'].map((categoryId) => ({ categoryId, name: categoryId, amount: '1' }));
 const simResult = { forecastBalance: '100000', savedForecastBalance: '123456', delta: '-23456' };
 
 const state = {
@@ -31,8 +33,12 @@ const state = {
     { id: 'p1', startDate: '2026-11-01', endDate: '2026-11-30', isActive: true },
   ] as unknown[],
   simulationFails: false,
+  putFails: false,
+  putGate: null as Promise<void> | null,
 };
-const calls: Array<{ method: string; url: string; body?: { budgets: Array<{ categoryId: string; amountAllocated: string }> } }> = [];
+const toastSuccess = vi.fn();
+const confirmMock = vi.fn();
+const calls: Array<{ method: string; url: string; body?: { budgets: Array<{ categoryId: string; amountAllocated: string }>; items: Array<{ categoryId: string; amount: string }> } }> = [];
 
 vi.mock('@/features/accounts/model/use-account-store', () => ({
   useAccountStore: () => ({ activeAccountId: 'a', activePeriodId: 'p0', setActivePeriodId: vi.fn() }),
@@ -45,6 +51,12 @@ vi.mock('@/shared/api/api-client', () => {
       if (url.endsWith('/budgets')) return { data: saved };
       if (url.endsWith('/budget-breakdown')) return { data: breakdown };
       if (url.endsWith('/stats')) return { data: stats };
+      if (url.endsWith('/budget-templates')) return { data: templateLines };
+    }
+    if (method === 'put' && url.endsWith('/budget-templates')) {
+      if (state.putGate) await state.putGate;
+      if (state.putFails) throw new Error('403');
+      return { data: {} };
     }
     if (method === 'post' && url.endsWith('/forecast-simulation')) {
       if (state.simulationFails) throw new Error('boom');
@@ -63,6 +75,8 @@ vi.mock('@/shared/api/api-client', () => {
   };
 });
 
+vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m) } }));
+
 const nbsp = (s: string) => s.replace(/[  ]/g, ' ');
 const simulations = () => calls.filter((c) => c.method === 'post' && c.url.endsWith('/forecast-simulation'));
 
@@ -70,12 +84,20 @@ describe('WhatIfScreen', () => {
   beforeEach(() => {
     calls.length = 0;
     state.simulationFails = false;
+    state.putFails = false;
+    state.putGate = null;
+    toastSuccess.mockReset();
+    confirmMock.mockReset().mockReturnValue(true);
+    vi.stubGlobal('confirm', confirmMock);
     state.periods = [
       { id: 'p0', startDate: '2026-10-01', endDate: '2026-10-31', isActive: false },
       { id: 'p1', startDate: '2026-11-01', endDate: '2026-11-30', isActive: true },
     ];
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   const renderScreen = (locale: 'fr' | 'en' = 'fr') =>
     render(
@@ -88,7 +110,7 @@ describe('WhatIfScreen', () => {
   const field = (name: string) => screen.findByLabelText(`Budget ${name}`) as Promise<HTMLInputElement>;
   const type = async (name: string, value: string) => fireEvent.change(await field(name), { target: { value } });
 
-  it('règle critique : aucune écriture, seule la simulation est appelée, aucun bouton d’enregistrement', async () => {
+  it('règle critique : sans appui sur « Appliquer aux défauts », aucune écriture, seule la simulation est appelée, aucun bouton d’enregistrement', async () => {
     renderScreen();
     await type('Loisirs', '50');
     await type('Cadeaux', '20');
@@ -102,6 +124,119 @@ describe('WhatIfScreen', () => {
     expect(writes).toEqual([]);
     expect(screen.queryByRole('button', { name: /enregistrer/i })).toBeNull();
     expect(calls.filter((c) => c.method === 'get').every((c) => !c.url.includes('/p0/'))).toBe(true);
+  });
+
+  const apply = () => screen.getByRole('button', { name: /^(Appliquer aux montants par défaut|Application…)$/ }) as HTMLButtonElement;
+  const writes = () => calls.filter((c) => c.method !== 'get' && c.method !== 'post');
+  const simulate = async () => {
+    await type('Loisirs', '50');
+    await type('Cadeaux', '20');
+    await type('Salaire', '');
+    await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+  };
+
+  it('règle critique CA1/CA2 : confirmé, seul PUT budget-templates part, une ligne par catégorie du compte', async () => {
+    renderScreen();
+    await simulate();
+    fireEvent.click(apply());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].method).toBe('put');
+    expect(writes()[0].url).toBe('/a/budget-templates');
+    // Loisirs simulé, Cadeaux ajouté, Salaire vidé = 0, virement non touché = montant de la période (signe compris),
+    // catégorie archivée x9 non envoyée.
+    expect(writes()[0].body).toEqual({
+      items: [
+        { categoryId: 'e1', amount: '5000' },
+        { categoryId: 'e3', amount: '2000' },
+        { categoryId: 'i1', amount: '0' },
+        { categoryId: 't1', amount: '-5000' },
+      ],
+    });
+    expect(calls.some((c) => c.url.includes('/periods/') && c.method !== 'get' && !c.url.endsWith('/forecast-simulation'))).toBe(false);
+  });
+
+  it('CA2 : une catégorie non touchée reprend le montant de la période, pas le défaut actuel', async () => {
+    renderScreen();
+    await type('Cadeaux', '20');
+    await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+    fireEvent.click(apply());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body!.items).toContainEqual({ categoryId: 'e1', amount: '10000' });
+    expect(writes()[0].body!.items).toContainEqual({ categoryId: 'i1', amount: '250000' });
+  });
+
+  it('CA3 : confirmation refusée, rien n’est écrit et la simulation reste', async () => {
+    confirmMock.mockReturnValue(false);
+    renderScreen();
+    await simulate();
+    fireEvent.click(apply());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(writes()).toEqual([]);
+    expect(screen.getByTestId('simulated-figure')).toBeTruthy();
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it('CA5 : bouton inactif sans simulation, ou avec un champ illisible ou négatif', async () => {
+    renderScreen();
+    await field('Loisirs');
+    expect(apply().disabled).toBe(true);
+    await type('Loisirs', 'abc');
+    await waitFor(() => expect(screen.getByTestId('row-error')).toBeTruthy());
+    expect(apply().disabled).toBe(true);
+    await type('Loisirs', '-5');
+    expect(apply().disabled).toBe(true);
+    await type('Loisirs', '50');
+    await waitFor(() => expect(apply().disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    expect(apply().disabled).toBe(true);
+    expect(writes()).toEqual([]);
+  });
+
+  it('CA6 : succès annoncé, simulation conservée', async () => {
+    renderScreen();
+    await simulate();
+    fireEvent.click(apply());
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Montants par défaut mis à jour'));
+    expect(screen.getByTestId('simulated-figure')).toBeTruthy();
+    expect((await field('Loisirs')).value).toBe('50');
+    expect(apply().disabled).toBe(false);
+  });
+
+  it('CA6 : échec (lecture seule, réseau) : erreur, pas de succès, simulation conservée pour réessayer', async () => {
+    state.putFails = true;
+    renderScreen();
+    await simulate();
+    fireEvent.click(apply());
+    const alert = await screen.findByTestId('apply-error');
+    expect(alert.textContent).toContain('pas été mis à jour');
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(screen.getByTestId('simulated-figure')).toBeTruthy();
+    expect((await field('Loisirs')).value).toBe('50');
+    state.putFails = false;
+    fireEvent.click(apply());
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(screen.queryByTestId('apply-error')).toBeNull();
+  });
+
+  it('deuxième appui pendant l’envoi : bouton bloqué, une seule écriture', async () => {
+    let release!: () => void;
+    state.putGate = new Promise<void>((r) => (release = r));
+    renderScreen();
+    await simulate();
+    fireEvent.click(apply());
+    await waitFor(() => expect(apply().disabled).toBe(true));
+    fireEvent.click(apply());
+    release();
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(writes()).toHaveLength(1);
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('CA7 : bouton en anglais, vocabulaire « montants par défaut »', async () => {
+    renderScreen('en');
+    await field('Loisirs');
+    expect(screen.getByRole('button', { name: 'Apply to default amounts' })).toBeTruthy();
   });
 
   it('CA2 : le prévu simulé s’affiche à côté de l’enregistré, avec l’écart', async () => {
