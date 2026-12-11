@@ -889,7 +889,17 @@
     "budget_of": "Budget {name}",
     "unreadable_amount": "Unreadable amount: enter a number (e.g. 12.50).",
     "negative_amount": "A budget cannot be negative.",
-    "empty": "No category for this period."
+    "empty": "No category for this period.",
+    "curve_title": "Upcoming balance day by day",
+    "curve_saved": "Saved budgets",
+    "curve_simulated": "Simulated budgets",
+    "curve_no_end_date": "Curve unavailable: the active period has no end date.",
+    "curve_no_previous": "Curve unavailable: no closed period before this one to take the pace from.",
+    "curve_lowest_saved": "Lowest point with your saved budgets: {amount} on {date}",
+    "curve_lowest_simulated": "Lowest point with your simulated budgets: {amount} on {date}",
+    "curve_lowest_gap": "{amount} compared to saved",
+    "curve_same_lowest": "same as saved",
+    "curve_lowest_day": "saved: on {date}"
   },
   "EntryReminder": {
     "title": "Entry reminder",

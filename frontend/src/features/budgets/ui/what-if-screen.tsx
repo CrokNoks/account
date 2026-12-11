@@ -18,6 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useFormatCurrency } from '@/shared/lib/use-format-currency';
 import { usePeriods } from '../api/use-periods';
 import { useForecastSimulation } from '../api/use-forecast-simulation';
+import { useWhatIfCurve } from '../api/use-what-if-curve';
+import { WhatIfCurve } from './what-if-curve';
 import {
   Drafts,
   SavedBudget,
@@ -82,6 +84,9 @@ export function WhatIfScreen() {
   // Jamais de chiffre simulé tant que la réponse de la saisie courante n'est pas arrivée, ni après un échec.
   const sim = active && !simulation.isError && !simulation.isStale ? simulation.data : undefined;
   const calculating = active && !simulation.isError && !sim;
+
+  // Courbe : enregistrée seule, puis aussi simulée quand la réponse du prévu simulé de la saisie courante est là.
+  const curve = useWhatIfCurve({ accountId: activeAccountId, periodId, budgets: sim ? full : null });
 
   const lines = breakdown ? sortBudgetRows(breakdown) : [];
   const spendingRows = lines.filter((row) => !row.isRevenue);
@@ -208,6 +213,8 @@ export function WhatIfScreen() {
           )}
         </Card>
       )}
+
+      {!curve.isError && <WhatIfCurve curve={curve.data} stale={active && curve.isStale} />}
 
       {isLoading ? (
         <div className="h-64 animate-pulse rounded-xl bg-muted" />

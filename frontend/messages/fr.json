@@ -889,7 +889,17 @@
     "budget_of": "Budget {name}",
     "unreadable_amount": "Montant illisible : saisissez un nombre (ex. 12,50).",
     "negative_amount": "Le budget ne peut pas être négatif.",
-    "empty": "Aucune catégorie pour cette période."
+    "empty": "Aucune catégorie pour cette période.",
+    "curve_title": "Solde À venir jour par jour",
+    "curve_saved": "Budgets enregistrés",
+    "curve_simulated": "Budgets simulés",
+    "curve_no_end_date": "Courbe indisponible : la période active n’a pas de date de fin.",
+    "curve_no_previous": "Courbe indisponible : pas de période fermée avant celle-ci pour en tirer le rythme.",
+    "curve_lowest_saved": "Point bas avec vos budgets enregistrés : {amount} le {date}",
+    "curve_lowest_simulated": "Point bas avec vos budgets simulés : {amount} le {date}",
+    "curve_lowest_gap": "{amount} par rapport à l’enregistré",
+    "curve_same_lowest": "identique à l’enregistré",
+    "curve_lowest_day": "enregistré : le {date}"
   },
   "EntryReminder": {
     "title": "Rappel de saisie",

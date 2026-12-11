@@ -199,3 +199,20 @@ export interface UndeclaredSubscription {
   dayOfMonth: number;
   occurrences: number;
 }
+
+/** Courbe « Et si » : solde À venir jour par jour (centimes en texte, dates `YYYY-MM-DD`). */
+export interface WhatIfCurvePoint {
+  date: string;
+  balance: string;
+}
+export interface WhatIfCurveLine {
+  points: WhatIfCurvePoint[];
+  /** Point bas d'aujourd'hui à la fin de la période. */
+  lowest: WhatIfCurvePoint;
+}
+export interface WhatIfCurve {
+  status: 'ok' | 'no_end_date' | 'no_previous';
+  saved?: WhatIfCurveLine;
+  /** Absent tant qu'aucun budget n'est simulé. */
+  simulated?: WhatIfCurveLine | null;
+}

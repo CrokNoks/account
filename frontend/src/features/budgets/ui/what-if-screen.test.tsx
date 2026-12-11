@@ -25,6 +25,11 @@ const saved = [
   { id: 'b9', categoryId: 'x9', amountAllocated: '7000' }, // catégorie archivée : absente de la liste des défauts
 ];
 const templateLines = ['e1', 'e3', 'i1', 't1'].map((categoryId) => ({ categoryId, name: categoryId, amount: '1' }));
+const line = (low: string) => ({
+  points: [{ date: '2026-11-10', balance: '200000' }, { date: '2026-11-11', balance: low }],
+  lowest: { date: '2026-11-11', balance: low },
+});
+const curveResult = (simulated: boolean) => ({ status: 'ok', saved: line('188000'), simulated: simulated ? line('180000') : null });
 const simResult = { forecastBalance: '100000', savedForecastBalance: '123456', delta: '-23456' };
 
 const state = {
@@ -33,6 +38,7 @@ const state = {
     { id: 'p1', startDate: '2026-11-01', endDate: '2026-11-30', isActive: true },
   ] as unknown[],
   simulationFails: false,
+  curveStatus: 'ok' as 'ok' | 'no_end_date' | 'no_previous',
   putFails: false,
   putGate: null as Promise<void> | null,
 };
@@ -57,6 +63,10 @@ vi.mock('@/shared/api/api-client', () => {
       if (state.putGate) await state.putGate;
       if (state.putFails) throw new Error('403');
       return { data: {} };
+    }
+    if (method === 'post' && url.endsWith('/what-if-curve')) {
+      if (state.curveStatus !== 'ok') return { data: { status: state.curveStatus } };
+      return { data: curveResult(!!(body as { budgets?: unknown } | undefined)?.budgets) };
     }
     if (method === 'post' && url.endsWith('/forecast-simulation')) {
       if (state.simulationFails) throw new Error('boom');
@@ -84,6 +94,7 @@ describe('WhatIfScreen', () => {
   beforeEach(() => {
     calls.length = 0;
     state.simulationFails = false;
+    state.curveStatus = 'ok';
     state.putFails = false;
     state.putGate = null;
     toastSuccess.mockReset();
@@ -120,10 +131,35 @@ describe('WhatIfScreen', () => {
     await type('Loisirs', '60');
     await waitFor(() => expect(simulations().length).toBeGreaterThan(1));
 
-    const writes = calls.filter((c) => c.method !== 'get' && !(c.method === 'post' && c.url === '/a/periods/p1/reporting/forecast-simulation'));
+    const writes = calls.filter((c) => c.method !== 'get' && !(c.method === 'post' && /\/reporting\/(forecast-simulation|what-if-curve)$/.test(c.url)));
     expect(writes).toEqual([]);
     expect(screen.queryByRole('button', { name: /enregistrer/i })).toBeNull();
     expect(calls.filter((c) => c.method === 'get').every((c) => !c.url.includes('/p0/'))).toBe(true);
+  });
+
+  const curveCalls = () => calls.filter((c) => c.url.endsWith('/what-if-curve'));
+
+  it('CA1/CA5 : la courbe enregistrée s’affiche seule, puis la simulée avec son point bas comparé', async () => {
+    renderScreen();
+    await waitFor(() => expect(screen.getByTestId('curve-lowest-saved')).toBeTruthy());
+    expect(screen.queryByTestId('curve-lowest-simulated')).toBeNull();
+    expect(curveCalls()[0].body).toEqual({});
+    await type('Loisirs', '50');
+    await waitFor(() => expect(screen.getByTestId('curve-lowest-simulated')).toBeTruthy());
+    expect(curveCalls().at(-1)!.body).toEqual({ budgets: expect.any(Array) });
+    expect(nbsp(screen.getByTestId('curve-lowest-gap').textContent!)).toContain('80,00');
+  });
+
+  it('CA7 : sans date de fin ou sans précédente, un message remplace la courbe et le prévu reste affiché', async () => {
+    state.curveStatus = 'no_end_date';
+    renderScreen();
+    await waitFor(() => expect(screen.getByTestId('curve-no-end-date')).toBeTruthy());
+    expect(screen.getByTestId('saved-figure')).toBeTruthy();
+    cleanup();
+    state.curveStatus = 'no_previous';
+    renderScreen();
+    await waitFor(() => expect(screen.getByTestId('curve-no-previous')).toBeTruthy());
+    expect(screen.getByTestId('saved-figure')).toBeTruthy();
   });
 
   const apply = () => screen.getByRole('button', { name: /^(Appliquer aux montants par défaut|Application…)$/ }) as HTMLButtonElement;
@@ -152,7 +188,7 @@ describe('WhatIfScreen', () => {
         { categoryId: 't1', amount: '-5000' },
       ],
     });
-    expect(calls.some((c) => c.url.includes('/periods/') && c.method !== 'get' && !c.url.endsWith('/forecast-simulation'))).toBe(false);
+    expect(calls.some((c) => c.url.includes('/periods/') && c.method !== 'get' && !/\/(forecast-simulation|what-if-curve)$/.test(c.url))).toBe(false);
   });
 
   it('CA2 : une catégorie non touchée reprend le montant de la période, pas le défaut actuel', async () => {
