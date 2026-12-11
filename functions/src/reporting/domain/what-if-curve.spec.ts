@@ -266,4 +266,79 @@ describe('buildWhatIfCurve', () => {
     expect(r.points[r.points.length - 1].balance).toBe(-amount);
     expect(r.anchorGap).toBe(B(0));
   });
+
+  describe("jour d'ancrage -1 (période suivante : départ = veille du début, sans known)", () => {
+    const fromEve = (): WhatIfCurveInput => ({
+      todayIndex: -1,
+      endIndex: 3,
+      todayBalance: B(300000),
+      targetBalance: B(300000 - 80000 - 4001 + 200000),
+      known: [],
+      buckets: [
+        { amount: B(80000), sign: -1, weights: weights([0, 1]) },
+        { amount: B(200000), sign: 1, weights: weights([3, 7]) },
+        // Aucun poids : égalité sur 0..3, 4001 = 1000 x 4 + reliquat 1 au jour 3.
+        { amount: B(4001), sign: -1, weights: weights() },
+      ],
+    });
+
+    it('le premier point est le jour -1 au départ ; les jours restants vont de 0 à endIndex', () => {
+      const r = buildWhatIfCurve(fromEve());
+      expect(r.points.map((p) => p.day)).toEqual([-1, 0, 1, 2, 3]);
+      expect(balances(r)).toEqual([
+        B(300000),
+        B(300000 - 80000 - 1000),
+        B(300000 - 80000 - 2000),
+        B(300000 - 80000 - 3000),
+        B(300000 - 80000 - 4001 + 200000),
+      ]);
+      expect(r.anchorGap).toBe(B(0));
+    });
+
+    it('le dernier point égale la cible', () => {
+      const input = fromEve();
+      const r = buildWhatIfCurve(input);
+      expect(r.points[r.points.length - 1].balance).toBe(input.targetBalance);
+    });
+
+    it('le point bas peut être le jour -1 (rien ne sort avant la fin)', () => {
+      const r = buildWhatIfCurve({
+        todayIndex: -1,
+        endIndex: 2,
+        todayBalance: B(100),
+        targetBalance: B(400),
+        known: [],
+        buckets: [{ amount: B(300), sign: 1, weights: weights([2, 1]) }],
+      });
+      expect(r.lowest).toEqual({ day: -1, balance: B(100) });
+    });
+
+    it('à égalité, le point bas est le plus tôt (le départ)', () => {
+      const r = buildWhatIfCurve({
+        todayIndex: -1,
+        endIndex: 1,
+        todayBalance: B(500),
+        targetBalance: B(500),
+        known: [],
+        buckets: [],
+      });
+      expect(balances(r)).toEqual([B(500), B(500), B(500)]);
+      expect(r.lowest.day).toBe(-1);
+    });
+
+    it('un budget non divisible : la somme répartie = le budget (reliquat au dernier jour)', () => {
+      const r = buildWhatIfCurve({
+        todayIndex: -1,
+        endIndex: 3,
+        todayBalance: B(0),
+        targetBalance: B(-10),
+        known: [],
+        buckets: [
+          { amount: B(10), sign: -1, weights: weights([0, 1], [1, 1], [2, 1]) },
+        ],
+      });
+      // 3, 3, 3 puis reliquat 1 au jour 3 (poids nul).
+      expect(balances(r)).toEqual([B(0), B(-3), B(-6), B(-9), B(-10)]);
+    });
+  });
 });
