@@ -59,7 +59,7 @@ vi.mock('@/shared/api/api-client', () => {
       if (url.endsWith('/budget-breakdown')) return { data: breakdown };
       if (url.endsWith('/stats')) return { data: stats };
       if (url.endsWith('/budget-templates')) return { data: templateLines };
-      if (url.endsWith('/categories')) return { data: [{ id: 'x1', name: 'Vacances', type: 'savings', color: '#000' }, { id: 'e1', name: 'Loisirs', type: 'expense', color: '#000' }] };
+      if (url.endsWith('/categories')) return { data: [{ id: 'x1', name: 'Vacances', type: 'savings', color: '#000' }, { id: 'e1', name: 'Loisirs', type: 'expense', color: '#000' }, { id: 't2', name: 'Vers projet', type: 'transfer', color: '#000' }] };
     }
     if (method === 'put' && url.endsWith('/budget-templates')) {
       if (state.putGate) await state.putGate;
@@ -85,6 +85,7 @@ vi.mock('@/shared/api/api-client', () => {
             { categoryId: 'e3', amount: '0' },
             { categoryId: 'i1', amount: '250000' },
             { categoryId: 't1', amount: '-4000' },
+            { categoryId: 't2', amount: '-3000' }, // virement sortant à défaut négatif, absent de l'active
             { categoryId: 'x1', amount: '6000' }, // défaut sans budget ni réel sur l'active : absente de son détail
           ],
           saved: nextLine('120000', '300000'),
@@ -439,6 +440,24 @@ describe('WhatIfScreen', () => {
       await waitFor(() => expect(lastBody().nextBudgets).toContainEqual({ categoryId: 'x1', amount: '1000' }));
       goActive();
       expect(screen.queryByLabelText('Budget Vacances')).toBeNull();
+    });
+
+    it('virement sortant à défaut négatif absent de l’active : saisie positive envoyée et appliquée en négatif', async () => {
+      templateLines.push({ categoryId: 't2', name: 't2', amount: '1' });
+      try {
+        renderScreen();
+        await field('Loisirs');
+        await goNext();
+        await waitFor(async () => expect((await field('Vers projet')).value).not.toBe(''));
+        await type('Vers projet', '20');
+        await waitFor(() => expect(lastBody().nextBudgets).toContainEqual({ categoryId: 't2', amount: '-2000' }));
+        await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+        fireEvent.click(apply());
+        await waitFor(() => expect(writes()).toHaveLength(1));
+        expect(writes()[0].body!.items).toContainEqual({ categoryId: 't2', amount: '-2000' });
+      } finally {
+        templateLines.pop();
+      }
     });
 
     it('saisies de l’active envoyées en activeBudgets ; liste vide distincte d’absent ; saisies gardées au changement de vue', async () => {

@@ -102,35 +102,6 @@ export function WhatIfScreen() {
   const activeBudgets = dirty && !hasErrors ? full : null;
   const [nextDefaults, setNextDefaults] = useState<SavedBudget[] | undefined>(undefined);
   const nextReference = nextDefaults ?? NO_BUDGETS;
-  const nextDirections = useMemo<Directions>(() => {
-    const table: Directions = {};
-    for (const id of Object.keys(directions)) {
-      const d = nextReference.find((b) => b.categoryId === id);
-      table[id] = d && BigInt(d.amountAllocated) < BigInt(0) ? 'outgoing' : 'incoming';
-    }
-    return table;
-  }, [directions, nextReference]);
-  const nextDirty = Object.keys(changedDrafts(nextReference, nextDrafts)).length > 0;
-  const nextErrors = useMemo(() => draftErrors(nextReference, nextDrafts, nextDirections), [nextReference, nextDrafts, nextDirections]);
-  const nextHasErrors = Object.keys(nextErrors).length > 0;
-  const nextFull = useMemo(() => buildBudgets(nextReference, nextDrafts, nextDirections), [nextReference, nextDrafts, nextDirections]);
-  const nextBudgets = nextDirty && !nextHasErrors && nextDefaults ? nextFull : null;
-  const next = useWhatIfNext({
-    accountId: activeAccountId,
-    periodId,
-    activeBudgets,
-    nextBudgets,
-    enabled: view === 'next' && !activeInvalid && !(nextDirty && nextHasErrors),
-  });
-  const nextData = next.data;
-  const nextDefaultsKey = JSON.stringify(nextData?.defaults ?? null);
-  useEffect(() => {
-    if (nextData?.defaults) setNextDefaults(nextData.defaults.map((d) => ({ categoryId: d.categoryId, amountAllocated: d.amount })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextDefaultsKey]);
-  const nextActive = nextDirty && !nextHasErrors;
-  const onNext = view === 'next';
-
   // Vue suivante : les catégories viennent des montants par défaut. Une catégorie avec un défaut mais sans budget
   // ni réel sur l'active (donc absente du détail de l'active) y est ajoutée ; celles de l'active restent modifiables.
   const { data: allCategories } = useCategories(activeAccountId);
@@ -158,6 +129,38 @@ export function WhatIfScreen() {
     }
     return out;
   }, [breakdown, nextReference, allCategories]);
+  // Sens des virements de la vue suivante : toutes ses lignes virement (celles de l'active comme celles ajoutées
+  // depuis les défauts), selon le signe du défaut.
+  const nextDirections = useMemo<Directions>(() => {
+    const table: Directions = {};
+    const ids = new Set([...Object.keys(directions), ...(nextBreakdown?.transfers ?? []).map((l) => l.categoryId)]);
+    for (const id of ids) {
+      const d = nextReference.find((b) => b.categoryId === id);
+      table[id] = d && BigInt(d.amountAllocated) < BigInt(0) ? 'outgoing' : 'incoming';
+    }
+    return table;
+  }, [directions, nextBreakdown, nextReference]);
+  const nextDirty = Object.keys(changedDrafts(nextReference, nextDrafts)).length > 0;
+  const nextErrors = useMemo(() => draftErrors(nextReference, nextDrafts, nextDirections), [nextReference, nextDrafts, nextDirections]);
+  const nextHasErrors = Object.keys(nextErrors).length > 0;
+  const nextFull = useMemo(() => buildBudgets(nextReference, nextDrafts, nextDirections), [nextReference, nextDrafts, nextDirections]);
+  const nextBudgets = nextDirty && !nextHasErrors && nextDefaults ? nextFull : null;
+  const next = useWhatIfNext({
+    accountId: activeAccountId,
+    periodId,
+    activeBudgets,
+    nextBudgets,
+    enabled: view === 'next' && !activeInvalid && !(nextDirty && nextHasErrors),
+  });
+  const nextData = next.data;
+  const nextDefaultsKey = JSON.stringify(nextData?.defaults ?? null);
+  useEffect(() => {
+    if (nextData?.defaults) setNextDefaults(nextData.defaults.map((d) => ({ categoryId: d.categoryId, amountAllocated: d.amount })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextDefaultsKey]);
+  const nextActive = nextDirty && !nextHasErrors;
+  const onNext = view === 'next';
+
   const lines = (view === 'next' ? nextBreakdown : breakdown) ? sortBudgetRows((view === 'next' ? nextBreakdown : breakdown)!) : [];
   const spendingRows = lines.filter((row) => !row.isRevenue);
   const revenueRows = lines.filter((row) => row.isRevenue);
