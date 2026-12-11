@@ -1,0 +1,349 @@
+# Espace « Et si » : courbe du solde À venir jour par jour (POST .../reporting/what-if-curve), lecture seule.
+# Lancement : npx httpyac send --all http/et-si-courbe.http --var port=<PORT> --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+# Prérequis : Supabase local, back local démarré sur <PORT>. Dates : décembre 2026 (période active) après novembre 2026 (précédente).
+# Le dernier point de chaque courbe doit égaler le prévu (stats pour l'enregistré, forecast-simulation pour le simulé).
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Propriétaire jetable
+# @name login
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "courbe-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Membre en lecture seule jetable
+# @name reader
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "courbe-r-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur connecté (non membre)
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "courbe-o-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte : solde de départ 1000,00 €
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "courbe-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Partage en lecture seule
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status >= 200
+?? status < 300
+
+### Catégorie Courses
+# @name dep
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Catégorie Loyer
+# @name loy
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Loyer", "color": "#223344", "type": "expense" }
+
+?? status == 201
+
+### Catégorie Salaire
+# @name rev
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "Salaire", "color": "#445566", "type": "income" }
+
+?? status == 201
+
+### Période de novembre (deviendra la précédente fermée)
+# @name nov
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-11-01", "endDate": "2026-11-30", "budgets": [] }
+
+?? status == 201
+
+### Novembre : salaire +1800,00
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-02", "description": "salaire nov", "amount": "180000", "categoryId": "{{rev.id}}" }
+
+?? status == 201
+
+### Novembre : courses -400,00 (le 10)
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-10", "description": "courses nov 1", "amount": "-40000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+### Novembre : courses -300,00 (le 20)
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-20", "description": "courses nov 2", "amount": "-30000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+### Période de décembre (active, ferme novembre) : courses 800,00, loyer 600,00, salaire 2000,00
+# @name dec
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-12-01", "endDate": "2026-12-31", "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "80000" },
+  { "categoryId": "{{loy.id}}", "amountAllocated": "60000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 201
+
+### Décembre : salaire +1800,00 (le 1er)
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-01", "description": "salaire dec", "amount": "180000", "categoryId": "{{rev.id}}" }
+
+?? status == 201
+
+### Décembre : courses -250,00 (le 3)
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-03", "description": "courses dec", "amount": "-25000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+### Décembre : loyer -600,00 en attente (le 28), budget loyer entièrement consommé
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-12-28", "description": "loyer dec", "amount": "-60000", "categoryId": "{{loy.id}}", "pending": true }
+
+?? status == 201
+
+### Prévu enregistré (stats)
+# @name stats
+GET {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/stats
+Authorization: Bearer {{login.access_token}}
+
+?? status == 200
+
+### Prévu simulé : courses relevées à 1200,00
+# @name sim
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/forecast-simulation
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "120000" },
+  { "categoryId": "{{loy.id}}", "amountAllocated": "60000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 200
+
+### CA1/CA3 : courbe enregistrée seule, dernier point = prévu enregistré, pas de courbe simulée
+# @name curveSaved
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 200
+?? body contains "status":"ok"
+?? body contains "simulated":null
+?? body contains {"date":"2026-12-01","balance":"
+?? body contains {"date":"2026-12-31","balance":"{{stats.forecastBalance}}"}],"lowest"
+
+### CA3 : budgets simulés = enregistrés, courbes identiques et dernier point = prévu
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "80000" },
+  { "categoryId": "{{loy.id}}", "amountAllocated": "60000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 200
+?? body contains {"date":"2026-12-31","balance":"{{stats.forecastBalance}}"}],"lowest"
+?? body contains "simulated":{"points"
+?? js response.parsedBody.simulated.points.length == 31
+{{
+  const assert = require('assert');
+  assert.deepStrictEqual(response.parsedBody.simulated, response.parsedBody.saved);
+}}
+
+### CA4 : budgets simulés, dernier point de la courbe simulée = prévu simulé (celui de forecast-simulation)
+# @name curveSim
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "120000" },
+  { "categoryId": "{{loy.id}}", "amountAllocated": "60000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 200
+?? body contains {"date":"2026-12-31","balance":"{{sim.forecastBalance}}"}],"lowest"
+?? js response.parsedBody.saved.points.length == 31
+?? js response.parsedBody.simulated.points[30].balance == {{sim.forecastBalance}}
+?? js response.parsedBody.saved.points[30].balance == {{stats.forecastBalance}}
+
+### Budget en double : refusé
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "1" },
+  { "categoryId": "{{dep.id}}", "amountAllocated": "2" }
+] }
+
+?? status == 400
+
+### Lecture seule : un membre en lecture peut lire la courbe
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "budgets": [] }
+
+?? status == 200
+?? body contains "status":"ok"
+
+### Autre utilisateur connecté : compte introuvable
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 404
+
+### Anonyme : refusé
+POST {{baseUrl}}/{{account.id}}/periods/{{dec.id}}/reporting/what-if-curve
+Content-Type: application/json
+
+{}
+
+?? status == 401
+
+### CA7 : compte sans période fermée avant
+# @name account2
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "courbe-seule-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Une seule période, avec fin
+# @name solo
+POST {{baseUrl}}/{{account2.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-12-01", "endDate": "2026-12-31", "budgets": [] }
+
+?? status == 201
+
+### Statut no_previous, sans courbe
+POST {{baseUrl}}/{{account2.id}}/periods/{{solo.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 200
+?? body == {"status":"no_previous"}
+
+### CA7 : période active sans date de fin
+# @name account3
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "name": "courbe-sans-fin-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Période active sans fin
+# @name open
+POST {{baseUrl}}/{{account3.id}}/periods
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-12-01", "endDate": "2026-12-31", "budgets": [] }
+
+?? status == 201
+
+### On vide la fin (période ouverte) : l'API ne crée pas de période sans fin, PATCH direct sous RLS comme periode-sans-fin.http
+PATCH http://127.0.0.1:54321/rest/v1/periods?id=eq.{{open.id}}
+apikey: {{anon}}
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+Prefer: return=representation
+
+{ "end_date": null }
+
+?? status == 200
+?? js response.parsedBody[0].end_date == null
+
+### Statut no_end_date, sans courbe
+POST {{baseUrl}}/{{account3.id}}/periods/{{open.id}}/reporting/what-if-curve
+Authorization: Bearer {{login.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 200
+?? body == {"status":"no_end_date"}

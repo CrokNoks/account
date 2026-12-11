@@ -81,6 +81,10 @@ import {
   SimulatePeriodForecastUseCase,
   PeriodForecastSimulationResponse,
 } from '../application/simulate-period-forecast.use-case';
+import {
+  SimulateWhatIfCurveUseCase,
+  WhatIfCurveResponse,
+} from '../application/simulate-what-if-curve.use-case';
 import { BudgetInitDto } from '../../periods/infrastructure/periods.controller';
 import { parseCents } from '../../shared/domain/cents';
 import {
@@ -117,6 +121,39 @@ export class SimulateForecastDto {
       'Liste complète des budgets saisis : une catégorie absente = sans budget',
   })
   budgets: BudgetInitDto[];
+}
+
+export class WhatIfCurveDto {
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BudgetInitDto)
+  @ApiProperty({
+    type: [BudgetInitDto],
+    required: false,
+    description:
+      'Liste complète des budgets simulés ; absente = seule la courbe enregistrée',
+  })
+  budgets?: BudgetInitDto[];
+}
+
+class WhatIfCurvePointDto {
+  @ApiProperty() date: string;
+  @ApiProperty() balance: string;
+}
+
+class WhatIfCurveLineDto {
+  @ApiProperty({ type: [WhatIfCurvePointDto] }) points: WhatIfCurvePointDto[];
+  @ApiProperty({ type: WhatIfCurvePointDto }) lowest: WhatIfCurvePointDto;
+}
+
+class WhatIfCurveResponseDto implements WhatIfCurveResponse {
+  @ApiProperty({ enum: ['ok', 'no_end_date', 'no_previous'] })
+  status: 'ok' | 'no_end_date' | 'no_previous';
+  @ApiProperty({ type: WhatIfCurveLineDto, required: false })
+  saved?: WhatIfCurveLineDto;
+  @ApiProperty({ type: WhatIfCurveLineDto, required: false, nullable: true })
+  simulated?: WhatIfCurveLineDto | null;
 }
 
 class PeriodForecastSimulationResponseDto implements PeriodForecastSimulationResponse {
@@ -401,6 +438,7 @@ export class ReportingController {
     private readonly getSpendingPaceUseCase: GetSpendingPaceUseCase,
     private readonly getPeriodProjectionUseCase: GetPeriodProjectionUseCase,
     private readonly simulatePeriodForecastUseCase: SimulatePeriodForecastUseCase,
+    private readonly simulateWhatIfCurveUseCase: SimulateWhatIfCurveUseCase,
   ) {}
 
   @Get('reporting/overruns')
@@ -502,6 +540,30 @@ export class ReportingController {
         categoryId: b.categoryId,
         amount: parseCents(b.amountAllocated),
       })),
+    });
+  }
+
+  @Post('periods/:periodId/reporting/what-if-curve')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Day-by-day À venir balance with saved budgets and, if given, simulated budgets (read only)',
+  })
+  @ApiResponse({ status: 200, type: WhatIfCurveResponseDto })
+  async getWhatIfCurve(
+    @Param('accountId') accountId: string,
+    @Param('periodId') periodId: string,
+    @Body() dto: WhatIfCurveDto,
+  ): Promise<WhatIfCurveResponseDto> {
+    return this.simulateWhatIfCurveUseCase.execute({
+      accountId,
+      periodId,
+      budgets: dto.budgets
+        ? dto.budgets.map((b) => ({
+            categoryId: b.categoryId,
+            amount: parseCents(b.amountAllocated),
+          }))
+        : null,
     });
   }
 
