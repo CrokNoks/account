@@ -899,7 +899,15 @@
     "curve_lowest_simulated": "Lowest point with your simulated budgets: {amount} on {date}",
     "curve_lowest_gap": "{amount} compared to saved",
     "curve_same_lowest": "same as saved",
-    "curve_lowest_day": "saved: on {date}"
+    "curve_lowest_day": "saved: on {date}",
+    "view_label": "Displayed period",
+    "view_active": "Active period",
+    "view_next": "Next period",
+    "default_budget": "Default",
+    "next_start": "Starting balance",
+    "next_active_invalid": "Starting balance unavailable: fix the amounts of the active period.",
+    "next_no_end_date": "Next period unavailable: the active period has no end date.",
+    "next_no_previous": "Next period unavailable: no closed period before the active one to take the pace from."
   },
   "EntryReminder": {
     "title": "Entry reminder",

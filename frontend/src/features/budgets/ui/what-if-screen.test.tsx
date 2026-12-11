@@ -41,6 +41,7 @@ const state = {
   curveStatus: 'ok' as 'ok' | 'no_end_date' | 'no_previous',
   putFails: false,
   putGate: null as Promise<void> | null,
+  nextStatus: 'ok' as 'ok' | 'no_end_date' | 'no_previous',
 };
 const toastSuccess = vi.fn();
 const confirmMock = vi.fn();
@@ -67,6 +68,27 @@ vi.mock('@/shared/api/api-client', () => {
     if (method === 'post' && url.endsWith('/what-if-curve')) {
       if (state.curveStatus !== 'ok') return { data: { status: state.curveStatus } };
       return { data: curveResult(!!(body as { budgets?: unknown } | undefined)?.budgets) };
+    }
+    if (method === 'post' && url.endsWith('/what-if-next')) {
+      if (state.nextStatus !== 'ok') return { data: { status: state.nextStatus } };
+      const b = (body ?? {}) as { activeBudgets?: unknown; nextBudgets?: unknown };
+      const modified = b.activeBudgets !== undefined || b.nextBudgets !== undefined;
+      const nextLine = (start: string, fc: string) => ({ startBalance: start, forecastBalance: fc, ...line('150000') });
+      return {
+        data: {
+          status: 'ok',
+          startDate: '2026-12-01',
+          endDate: '2026-12-30',
+          defaults: [
+            { categoryId: 'e1', amount: '8000' },
+            { categoryId: 'e3', amount: '0' },
+            { categoryId: 'i1', amount: '250000' },
+            { categoryId: 't1', amount: '-4000' },
+          ],
+          saved: nextLine('120000', '300000'),
+          simulated: modified ? nextLine('110000', '280000') : null,
+        },
+      };
     }
     if (method === 'post' && url.endsWith('/forecast-simulation')) {
       if (state.simulationFails) throw new Error('boom');
@@ -97,6 +119,7 @@ describe('WhatIfScreen', () => {
     state.curveStatus = 'ok';
     state.putFails = false;
     state.putGate = null;
+    state.nextStatus = 'ok';
     toastSuccess.mockReset();
     confirmMock.mockReset().mockReturnValue(true);
     vi.stubGlobal('confirm', confirmMock);
@@ -381,5 +404,112 @@ describe('WhatIfScreen', () => {
     await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
     expect(nbsp(screen.getByTestId('simulated-figure').textContent!)).toContain('€1,000.00');
+  });
+
+  describe('période suivante', () => {
+    const nexts = () => calls.filter((c) => c.method === 'post' && c.url.endsWith('/what-if-next'));
+    const lastBody = () => nexts().at(-1)!.body as unknown as { activeBudgets?: Array<{ categoryId: string; amount: string }>; nextBudgets?: Array<{ categoryId: string; amount: string }> };
+    const goNext = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Période suivante' }));
+      await screen.findByTestId('next-figures');
+    };
+    const goActive = () => fireEvent.click(screen.getByRole('button', { name: 'Période active' }));
+
+    it('sans saisie : clés absentes, départ et prévu enregistrés, défauts dans les champs', async () => {
+      renderScreen();
+      await field('Loisirs');
+      await goNext();
+      expect(nexts()[0].body).toEqual({});
+      expect(nbsp(screen.getByTestId('next-start-figure').textContent!)).toContain('1 200,00');
+      expect(nbsp(screen.getByTestId('saved-figure').textContent!)).toContain('3 000,00');
+      expect(screen.queryByTestId('simulated-figure')).toBeNull();
+      await waitFor(async () => expect((await field('Loisirs')).value).toBe('80,00'));
+    });
+
+    it('saisies de l’active envoyées en activeBudgets ; liste vide distincte d’absent ; saisies gardées au changement de vue', async () => {
+      renderScreen();
+      await type('Loisirs', '50');
+      await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+      await goNext();
+      await waitFor(() => expect(lastBody().activeBudgets).toContainEqual({ categoryId: 'e1', amount: '5000' }));
+      expect(lastBody().nextBudgets).toBeUndefined();
+      await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+      expect(nbsp(screen.getByTestId('next-start-figure').textContent!)).toContain('1 100,00');
+      goActive();
+      expect((await field('Loisirs')).value).toBe('50');
+    });
+
+    it('CA6 : saisies de la suivante séparées ; « Réinitialiser » n’efface que la vue affichée', async () => {
+      renderScreen();
+      await type('Loisirs', '50');
+      await goNext();
+      await waitFor(async () => expect((await field('Loisirs')).value).toBe('80,00'));
+      await type('Loisirs', '20');
+      await waitFor(() => expect(lastBody().nextBudgets).toContainEqual({ categoryId: 'e1', amount: '2000' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+      expect((await field('Loisirs')).value).toBe('80,00');
+      goActive();
+      expect((await field('Loisirs')).value).toBe('50');
+      await type('Loisirs', '70');
+      goNext();
+      await type('Loisirs', '30');
+      fireEvent.click(screen.getByRole('button', { name: 'Période active' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+      expect((await field('Loisirs')).value).toBe('100,00');
+      goNext();
+      expect((await field('Loisirs')).value).toBe('30');
+    });
+
+    it('saisies de l’active invalides : aucun départ affiché, aucune requête chiffrée', async () => {
+      renderScreen();
+      await type('Loisirs', 'abc');
+      fireEvent.click(screen.getByRole('button', { name: 'Période suivante' }));
+      await screen.findByTestId('next-active-invalid');
+      expect(screen.queryByTestId('next-start-figure')).toBeNull();
+      expect(nexts()).toEqual([]);
+    });
+
+    it('CA7 : « Appliquer » grisé si seule l’active est modifiée ; sinon n’écrit que les budgets de la suivante', async () => {
+      renderScreen();
+      await type('Loisirs', '50');
+      await goNext();
+      await waitFor(async () => expect((await field('Loisirs')).value).toBe('80,00'));
+      expect(apply().disabled).toBe(true);
+      await type('Cadeaux', '20');
+      await waitFor(() => expect(apply().disabled).toBe(false));
+      fireEvent.click(apply());
+      await waitFor(() => expect(writes()).toHaveLength(1));
+      expect(writes()[0].body).toEqual({
+        items: [
+          { categoryId: 'e1', amount: '8000' },
+          { categoryId: 'e3', amount: '2000' },
+          { categoryId: 'i1', amount: '250000' },
+          { categoryId: 't1', amount: '-4000' },
+        ],
+      });
+    });
+
+    it('CA8 : sans fin ou sans précédente, un message et aucun chiffre', async () => {
+      state.nextStatus = 'no_end_date';
+      renderScreen();
+      await field('Loisirs');
+      fireEvent.click(screen.getByRole('button', { name: 'Période suivante' }));
+      await screen.findByTestId('next-no-end-date');
+      expect(screen.queryByTestId('saved-figure')).toBeNull();
+      cleanup();
+      state.nextStatus = 'no_previous';
+      renderScreen();
+      await field('Loisirs');
+      fireEvent.click(screen.getByRole('button', { name: 'Période suivante' }));
+      await screen.findByTestId('next-no-previous');
+    });
+
+    it('en anglais', async () => {
+      renderScreen('en');
+      await field('Loisirs');
+      fireEvent.click(screen.getByRole('button', { name: 'Next period' }));
+      await screen.findByTestId('next-figures');
+      expect(screen.getByText('Starting balance')).toBeTruthy();
+    });
   });
 });

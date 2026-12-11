@@ -216,3 +216,19 @@ export interface WhatIfCurve {
   /** Absent tant qu'aucun budget n'est simulé. */
   simulated?: WhatIfCurveLine | null;
 }
+
+export interface WhatIfNextLine extends WhatIfCurveLine {
+  startBalance: string;
+  forecastBalance: string;
+}
+/** Période suivante simulée (route `what-if-next`) : seul `status` est présent hors `ok`. */
+export interface WhatIfNext {
+  status: 'ok' | 'no_end_date' | 'no_previous';
+  startDate?: string;
+  endDate?: string;
+  /** Montants par défaut des nouvelles périodes, signés (un virement sortant est négatif). */
+  defaults?: Array<{ categoryId: string; amount: string }>;
+  saved?: WhatIfNextLine;
+  /** Null tant que ni l'active ni la suivante ne sont modifiées. */
+  simulated?: WhatIfNextLine | null;
+}

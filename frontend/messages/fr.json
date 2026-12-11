@@ -899,7 +899,15 @@
     "curve_lowest_simulated": "Point bas avec vos budgets simulés : {amount} le {date}",
     "curve_lowest_gap": "{amount} par rapport à l’enregistré",
     "curve_same_lowest": "identique à l’enregistré",
-    "curve_lowest_day": "enregistré : le {date}"
+    "curve_lowest_day": "enregistré : le {date}",
+    "view_label": "Période affichée",
+    "view_active": "Période active",
+    "view_next": "Période suivante",
+    "default_budget": "Par défaut",
+    "next_start": "Solde de départ",
+    "next_active_invalid": "Départ indisponible : corrigez les montants de la période active.",
+    "next_no_end_date": "Période suivante indisponible : la période active n’a pas de date de fin.",
+    "next_no_previous": "Période suivante indisponible : pas de période fermée avant la période active pour en tirer le rythme."
   },
   "EntryReminder": {
     "title": "Rappel de saisie",
