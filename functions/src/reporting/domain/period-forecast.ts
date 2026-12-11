@@ -57,6 +57,11 @@ export interface PeriodForecast {
   remainingByCategory: Array<{ categoryId: string; remaining: bigint }>;
   /** Σ (retenu - réel) par catégorie de revenu ou de virement entrant : positif ou nul. */
   expectedIncome: bigint;
+  /**
+   * Détail de `expectedIncome` : reste à recevoir (> 0) de chaque catégorie de revenu ou de
+   * virement entrant. Invariant : Σ expected = expectedIncome. Non trié.
+   */
+  expectedByCategory: Array<{ categoryId: string; expected: bigint }>;
   forecastBalance: bigint;
   /** Sens retenu pour chaque catégorie de virement et son origine (pour les logs). */
   transferDirections: Array<{
@@ -125,6 +130,7 @@ export function computePeriodForecast(
   let budgetRemaining = ZERO;
   let expectedIncome = ZERO;
   const remainingByCategory: PeriodForecast['remainingByCategory'] = [];
+  const expectedByCategory: PeriodForecast['expectedByCategory'] = [];
   const transferDirections: PeriodForecast['transferDirections'] = [];
 
   for (const cat of input.categories) {
@@ -155,6 +161,8 @@ export function computePeriodForecast(
       const { retained, expected } = incomeRule(catReal, catBudget, isTransfer);
       maxIncome += retained;
       expectedIncome += expected;
+      if (expected > ZERO)
+        expectedByCategory.push({ categoryId: cat.id, expected });
     } else if (outgoing) {
       // Les totaux bruts gardent les virements côté revenus (aucun écran ne les lit).
       realIncome += catReal;
@@ -209,6 +217,7 @@ export function computePeriodForecast(
     budgetRemaining,
     remainingByCategory,
     expectedIncome,
+    expectedByCategory,
     forecastBalance,
     transferDirections,
   };

@@ -509,4 +509,34 @@ describe('computePeriodForecast — remainingByCategory (détail du budget resta
     expect(r.remainingByCategory).toEqual([]);
     expect(r.budgetRemaining).toBe(B(0));
   });
+
+  describe('expectedByCategory', () => {
+    const expected = (r: Record<string, number>, b: Record<string, number>) =>
+      computePeriodForecast(input(r, b));
+
+    it('revenus et virements entrants : reste à recevoir par catégorie, Σ = expectedIncome', () => {
+      const r = expected({ I: 30000, T: 0 }, { I: 100000, T: 2500 });
+      expect(r.expectedByCategory).toEqual([
+        { categoryId: 'I', expected: B(70000) },
+        { categoryId: 'T', expected: B(2500) },
+      ]);
+      expect(r.expectedByCategory.reduce((a, c) => a + c.expected, B(0))).toBe(
+        r.expectedIncome,
+      );
+    });
+
+    it('revenu à réel négatif : budget entier + correction ; virement sortant déjà passé : rien', () => {
+      const r = expected({ I: -3000, T: -5000 }, { I: 100000 });
+      expect(r.expectedByCategory).toEqual([
+        { categoryId: 'I', expected: B(100000) },
+      ]);
+      expect(r.expectedIncome).toBe(B(100000));
+    });
+
+    it('revenu dépassé : rien à recevoir', () => {
+      const r = expected({ I: 150000 }, { I: 100000 });
+      expect(r.expectedByCategory).toEqual([]);
+      expect(r.expectedIncome).toBe(B(0));
+    });
+  });
 });
