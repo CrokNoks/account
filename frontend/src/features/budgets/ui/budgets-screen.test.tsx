@@ -203,6 +203,14 @@ describe('BudgetsScreen', () => {
       expect(card().className).toContain('text-foreground');
     });
 
+    it('les quatre montants sont dans une seule zone (une carte)', () => {
+      renderScreen();
+      const zone = screen.getByTestId('budget-figures');
+      expect(zone.contains(screen.getByTestId('forecast-figure'))).toBe(true);
+      expect(zone.contains(screen.getByTestId('unallocated-figure'))).toBe(true);
+      expect(zone.querySelectorAll('[data-amount]').length).toBe(4);
+    });
+
     it('exact au-delà de 2^53', () => {
       Object.assign(stats, { plannedIncome: '9007199254740993', plannedExpenses: '1' });
       renderScreen();

@@ -18,6 +18,7 @@ import { overrunAmount } from '@/features/reporting/model/current-overruns';
 import { Button } from '@/components/ui/button';
 import { AmountInput } from '@/components/ui/amount-input';
 import { Card, CardContent } from '@/components/ui/card';
+import { FigureTile } from '@/components/ui/figure-tile';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TONE_CLASS } from '@/features/reporting/lib/signed-amount';
 import { useFormatCurrency } from '@/shared/lib/use-format-currency';
@@ -337,15 +338,18 @@ export function BudgetsScreen() {
       <ClosedPeriodWarning period={period} />
 
       {stats && forecast !== undefined && plannedIncome !== undefined && plannedExpenses !== undefined && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Figure
+        <Card
+          data-testid="budget-figures"
+          className="border-2 shadow-sm p-4 max-lg:p-3 grid grid-cols-2 gap-3 lg:flex lg:flex-row lg:flex-wrap lg:gap-x-8 lg:gap-y-3"
+        >
+          <FigureTile
             label={t('forecast')}
             value={formatCurrency(forecast)}
-            grey={grey}
-            testId="forecast-figure"
-            note={
+            amountClassName={grey ? 'opacity-50' : undefined}
+            amountProps={{ 'data-testid': 'forecast-figure', 'data-stale': grey }}
+            subtext={
               dirty && !hasErrors ? (
-                <>
+                <span className="flex flex-col">
                   {grey && <span data-testid="calculating">{t('calculating')}</span>}
                   {sim && (
                     <span data-testid="forecast-delta">
@@ -360,22 +364,31 @@ export function BudgetsScreen() {
                     </span>
                   )}
                   {simulation.isError && <span role="alert">{t('simulation_error')}</span>}
-                </>
+                </span>
               ) : null
             }
           />
-          <Figure label={t('planned_income')} value={formatCurrency(plannedIncome)} grey={grey} />
-          <Figure label={t('total_budgeted')} value={formatCurrency(plannedExpenses)} grey={grey} />
+          <FigureTile
+            label={t('planned_income')}
+            value={formatCurrency(plannedIncome)}
+            amountClassName={grey ? 'opacity-50' : undefined}
+            amountProps={{ 'data-stale': grey }}
+          />
+          <FigureTile
+            label={t('total_budgeted')}
+            value={formatCurrency(plannedExpenses)}
+            amountClassName={grey ? 'opacity-50' : undefined}
+            amountProps={{ 'data-stale': grey }}
+          />
           {unallocatedFigure && (
-            <Figure
+            <FigureTile
               label={t('unallocated')}
               value={unallocatedFigure.text}
-              testId="unallocated-figure"
-              grey={grey}
-              valueClassName={TONE_CLASS[unallocatedFigure.tone]}
+              amountClassName={`${TONE_CLASS[unallocatedFigure.tone]} ${grey ? 'opacity-50' : ''}`}
+              amountProps={{ 'data-testid': 'unallocated-figure', 'data-stale': grey }}
             />
           )}
-        </div>
+        </Card>
       )}
 
       {banner && (
@@ -445,31 +458,3 @@ export function BudgetsScreen() {
 }
 
 const dirtyAfter = (reference: SavedBudget[], drafts: Drafts) => Object.keys(changedDrafts(reference, drafts)).length > 0;
-
-function Figure({
-  label,
-  value,
-  grey = false,
-  note,
-  testId,
-  valueClassName = '',
-}: {
-  label: string;
-  value: string;
-  grey?: boolean;
-  note?: React.ReactNode;
-  testId?: string;
-  valueClassName?: string;
-}) {
-  return (
-    <Card className="border-2 shadow-sm">
-      <CardContent className="flex flex-col gap-1 py-4">
-        <span className="text-sm font-medium text-muted-foreground">{label}</span>
-        <span data-testid={testId} data-stale={grey} className={`text-2xl font-bold tabular-nums ${valueClassName} ${grey ? 'opacity-50' : ''}`}>
-          {value}
-        </span>
-        {note && <span className="flex flex-col text-xs text-muted-foreground">{note}</span>}
-      </CardContent>
-    </Card>
-  );
-}
