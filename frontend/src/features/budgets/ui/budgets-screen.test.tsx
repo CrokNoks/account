@@ -86,6 +86,9 @@ vi.mock('@/features/periods/ui/period-select', () => ({
     </button>
   ),
 }));
+vi.mock('@/i18n/routing', () => ({
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
+}));
 vi.mock('sonner', () => ({ toast: { success: (m: string) => toastSuccess(m) } }));
 
 const nbsp = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
@@ -124,6 +127,10 @@ describe('BudgetsScreen', () => {
     );
   const field = (name: string) => screen.getByLabelText(`Budget ${name}`) as HTMLInputElement;
   const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+  it("propose un lien vers l'espace « Et si »", () => {
+    renderScreen('fr');
+    expect(screen.getByRole('link', { name: fr.BudgetsScreen.what_if_link }).getAttribute('href')).toContain('/budgets/what-if');
+  });
   it('le montant vide suit la langue : 0,00 en fr, 0.00 en en', () => {
     renderScreen('fr');
     expect(field('Loisirs').placeholder).toBe('0,00');

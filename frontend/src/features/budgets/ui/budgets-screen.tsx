@@ -37,6 +37,7 @@ import {
 import { sortBudgetRows, type BudgetRow } from '../model/sort-budget-lines';
 import { ClosedPeriodWarning } from './closed-period-warning';
 import { PeriodSubtitle } from '@/features/reporting/ui/period-subtitle';
+import { Link } from '@/i18n/routing';
 import { presentUnallocated } from '../model/unallocated';
 
 const NO_BUDGETS: SavedBudget[] = [];
@@ -333,6 +334,9 @@ export function BudgetsScreen() {
         >
           {isSavingTemplates ? t('overwriting') : t('overwrite')}
         </Button>
+        <Link href="/budgets/what-if" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
+          {t('what_if_link')}
+        </Link>
       </div>
 
       <ClosedPeriodWarning period={period} />
