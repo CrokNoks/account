@@ -460,6 +460,19 @@ describe('WhatIfScreen', () => {
       }
     });
 
+    it('après « Appliquer aux défauts » depuis la suivante, les défauts sont relus (what-if-next relancé)', async () => {
+      renderScreen();
+      await field('Loisirs');
+      await goNext();
+      await waitFor(async () => expect((await field('Loisirs')).value).toBe('80,00'));
+      await type('Loisirs', '20');
+      await waitFor(() => expect(screen.getByTestId('simulated-figure')).toBeTruthy());
+      const before = nexts().length;
+      fireEvent.click(apply());
+      await waitFor(() => expect(writes()).toHaveLength(1));
+      await waitFor(() => expect(nexts().length).toBeGreaterThan(before));
+    });
+
     it('saisies de l’active envoyées en activeBudgets ; liste vide distincte d’absent ; saisies gardées au changement de vue', async () => {
       renderScreen();
       await type('Loisirs', '50');

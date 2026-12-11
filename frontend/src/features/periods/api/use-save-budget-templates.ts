@@ -14,6 +14,8 @@ export function useSaveBudgetTemplates() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['periods', 'budget-templates'] });
       queryClient.invalidateQueries({ queryKey: ['periods', 'draft'] });
+      // La période suivante simulée renvoie les défauts : elle doit les relire.
+      queryClient.invalidateQueries({ queryKey: ['reporting', 'what-if-next'] });
     },
   });
 }
