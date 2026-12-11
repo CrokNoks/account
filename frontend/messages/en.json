@@ -904,6 +904,7 @@
     "view_active": "Active period",
     "view_next": "Next period",
     "default_budget": "Default",
+    "next_saved_legend": "Saved forecast = active period as saved + default amounts.",
     "next_start": "Starting balance",
     "next_active_invalid": "Starting balance unavailable: fix the amounts of the active period.",
     "next_no_end_date": "Next period unavailable: the active period has no end date.",

@@ -6,6 +6,9 @@ import { toast } from 'sonner';
 import { useAccountStore } from '@/features/accounts/model/use-account-store';
 import { usePeriodBudgets } from '@/features/periods/api/use-period-budgets';
 import { useBudgetBreakdown } from '@/features/reporting/api/use-budget-breakdown';
+import { useCategories } from '@/features/categories/api/use-categories';
+import { CategoryType } from '@/features/categories/model/types';
+import type { BudgetBreakdownResponse, BudgetCategoryBreakdown } from '@/features/reporting/model/types';
 import { useBudgetTemplates } from '@/features/periods/api/use-budget-templates';
 import { useSaveBudgetTemplates } from '@/features/periods/api/use-save-budget-templates';
 import { useReportingStats } from '@/features/reporting/api/use-reporting-stats';
@@ -128,7 +131,34 @@ export function WhatIfScreen() {
   const nextActive = nextDirty && !nextHasErrors;
   const onNext = view === 'next';
 
-  const lines = breakdown ? sortBudgetRows(breakdown) : [];
+  // Vue suivante : les catégories viennent des montants par défaut. Une catégorie avec un défaut mais sans budget
+  // ni réel sur l'active (donc absente du détail de l'active) y est ajoutée ; celles de l'active restent modifiables.
+  const { data: allCategories } = useCategories(activeAccountId);
+  const nextBreakdown = useMemo<BudgetBreakdownResponse | undefined>(() => {
+    if (!breakdown) return undefined;
+    const known = new Set([...breakdown.income, ...breakdown.expenses, ...breakdown.savings, ...breakdown.transfers].map((l) => l.categoryId));
+    const out: BudgetBreakdownResponse = { ...breakdown };
+    for (const b of nextReference) {
+      if (known.has(b.categoryId) || BigInt(b.amountAllocated) === BigInt(0)) continue;
+      const category = Array.isArray(allCategories) ? allCategories.find((c) => c.id === b.categoryId) : undefined;
+      if (!category) continue;
+      const row: BudgetCategoryBreakdown = {
+        categoryId: category.id,
+        name: category.name,
+        real: '0',
+        budget: b.amountAllocated,
+        remaining: b.amountAllocated,
+        percentage: 0,
+      };
+      if (category.type === CategoryType.INCOME) out.income = [...out.income, row];
+      else if (category.type === CategoryType.SAVINGS) out.savings = [...out.savings, row];
+      else if (category.type === CategoryType.TRANSFER)
+        out.transfers = [...out.transfers, { ...row, direction: BigInt(b.amountAllocated) < BigInt(0) ? 'outgoing' : 'incoming' }];
+      else out.expenses = [...out.expenses, row];
+    }
+    return out;
+  }, [breakdown, nextReference, allCategories]);
+  const lines = (view === 'next' ? nextBreakdown : breakdown) ? sortBudgetRows((view === 'next' ? nextBreakdown : breakdown)!) : [];
   const spendingRows = lines.filter((row) => !row.isRevenue);
   const revenueRows = lines.filter((row) => row.isRevenue);
   const ready = onNext ? nextDefaults !== undefined : savedBudgets !== undefined;
@@ -197,6 +227,7 @@ export function WhatIfScreen() {
             <span data-testid="calculating" className="self-center text-sm text-muted-foreground">{t('calculating')}</span>
           )}
         </Card>
+        <p data-testid="next-saved-legend" className="text-xs text-muted-foreground">{t('next_saved_legend')}</p>
         <WhatIfCurve curve={nextData} stale={anyModified && next.isStale} />
       </>
     );

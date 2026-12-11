@@ -904,6 +904,7 @@
     "view_active": "Période active",
     "view_next": "Période suivante",
     "default_budget": "Par défaut",
+    "next_saved_legend": "Prévu enregistré = période active telle qu’enregistrée + montants par défaut.",
     "next_start": "Solde de départ",
     "next_active_invalid": "Départ indisponible : corrigez les montants de la période active.",
     "next_no_end_date": "Période suivante indisponible : la période active n’a pas de date de fin.",

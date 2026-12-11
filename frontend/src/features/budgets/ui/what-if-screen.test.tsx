@@ -59,6 +59,7 @@ vi.mock('@/shared/api/api-client', () => {
       if (url.endsWith('/budget-breakdown')) return { data: breakdown };
       if (url.endsWith('/stats')) return { data: stats };
       if (url.endsWith('/budget-templates')) return { data: templateLines };
+      if (url.endsWith('/categories')) return { data: [{ id: 'x1', name: 'Vacances', type: 'savings', color: '#000' }, { id: 'e1', name: 'Loisirs', type: 'expense', color: '#000' }] };
     }
     if (method === 'put' && url.endsWith('/budget-templates')) {
       if (state.putGate) await state.putGate;
@@ -84,6 +85,7 @@ vi.mock('@/shared/api/api-client', () => {
             { categoryId: 'e3', amount: '0' },
             { categoryId: 'i1', amount: '250000' },
             { categoryId: 't1', amount: '-4000' },
+            { categoryId: 'x1', amount: '6000' }, // défaut sans budget ni réel sur l'active : absente de son détail
           ],
           saved: nextLine('120000', '300000'),
           simulated: modified ? nextLine('110000', '280000') : null,
@@ -424,6 +426,19 @@ describe('WhatIfScreen', () => {
       expect(nbsp(screen.getByTestId('saved-figure').textContent!)).toContain('3 000,00');
       expect(screen.queryByTestId('simulated-figure')).toBeNull();
       await waitFor(async () => expect((await field('Loisirs')).value).toBe('80,00'));
+    });
+
+    it('catégories de la suivante tirées des défauts : un défaut sans budget sur l’active est visible, absente de la vue active ; légende de la référence', async () => {
+      renderScreen();
+      await field('Loisirs');
+      expect(screen.queryByLabelText('Budget Vacances')).toBeNull();
+      await goNext();
+      await waitFor(async () => expect((await field('Vacances')).value).toBe('60,00'));
+      expect(screen.getByTestId('next-saved-legend').textContent).toContain('période active telle qu’enregistrée + montants par défaut');
+      await type('Vacances', '10');
+      await waitFor(() => expect(lastBody().nextBudgets).toContainEqual({ categoryId: 'x1', amount: '1000' }));
+      goActive();
+      expect(screen.queryByLabelText('Budget Vacances')).toBeNull();
     });
 
     it('saisies de l’active envoyées en activeBudgets ; liste vide distincte d’absent ; saisies gardées au changement de vue', async () => {
