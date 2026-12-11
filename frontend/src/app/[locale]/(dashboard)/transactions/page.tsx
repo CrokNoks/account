@@ -71,7 +71,7 @@ function TransactionsContent() {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-8">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-4">
         <HelpButton tour="transactions" className="h-8 w-8" />
         {periods && periods.length > 0 && (
           <PeriodSelect periods={periods} value={listPeriod} onChange={handlePeriodChange} allowAll />

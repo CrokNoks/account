@@ -20,7 +20,7 @@ vi.mock('@/features/accounts/model/use-account-store', () => ({
 }));
 vi.mock('@/features/budgets/api/use-periods', () => ({ usePeriods: () => ({ data: state.periods }) }));
 vi.mock('@/shared/model/use-ui-store', () => ({ useUiStore: () => ({ startTour: vi.fn(), completedTours: {} }) }));
-vi.mock('@/shared/ui/tour/HelpButton', () => ({ HelpButton: () => null }));
+vi.mock('@/shared/ui/tour/HelpButton', () => ({ HelpButton: () => <span data-testid="help" /> }));
 vi.mock('@/features/transactions/ui/operations-balances', () => ({
   OperationsBalances: ({ hasPeriod }: { hasPeriod: boolean }) => {
     state.hasPeriod = hasPeriod;
@@ -53,6 +53,11 @@ describe('Page Opérations', () => {
     state.activePeriodId = 'p1';
     state.setActivePeriodId.mockReset();
     state.query = '';
+  });
+
+  it('espace l\'aide et le sélecteur comme sur Aujourd\'hui (gap-4)', () => {
+    render(<TransactionsPage />);
+    expect(screen.getByTestId('help').parentElement?.className).toContain('gap-4');
   });
 
   it('démarre la liste sur la période choisie', () => {
