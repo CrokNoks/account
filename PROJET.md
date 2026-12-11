@@ -47,5 +47,6 @@ Autorisé sans demander après vérification complète au vert ; prévenir Lucas
 
 - `git push` sur `main` (règle « PR obligatoire » contournée, accepté ; jamais de push forcé).
 - `npm run release:minor` (fonctionnalité) ou `npm run release:patch` (correctif), à la racine : le tag lance les workflows GitHub « Deploy to Firebase Hosting » et « Deploy Functions to Firebase ». `release:major` seulement sur ordre de Lucas.
+- Chaque workflow ne teste et ne déploie son app que si elle a changé depuis le tag `v*` précédent (back : `tsc`, `jest`, `test:e2e` ; front : `tsc`, `npm test -- --retry=1`) ; un test rouge bloque le déploiement. Sinon, l'étape affiche « inchangé » et rien n'est déployé. Après un échec, relancer à la main (`gh workflow run <workflow> --ref main`, qui teste et déploie tout) : le tag suivant ne voit que ses propres changements.
 - Suivi : `gh run list`, `gh run watch <id> --exit-status`. On ne dit « en prod » qu'une fois les deux workflows finis au vert.
 - Migration : `supabase db push --linked` une fois le back déployé, puis vérifier avec `supabase migration list`.
