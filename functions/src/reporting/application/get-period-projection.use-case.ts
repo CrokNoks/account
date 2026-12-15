@@ -7,7 +7,7 @@ import { CategoryRepository } from '../../categories/domain/category.repository.
 import { Period } from '../../periods/domain/period.entity';
 import { NotFoundError } from '../../shared/domain/errors';
 import { todayDateOnly } from '../../shared/domain/date-only';
-import { filterPeriodWindow, toWindowPeriod } from '../domain/period-window';
+import { filterPeriodWindow, toWindowPeriod } from '../../shared/domain/period-window';
 import { buildPeriodProjection } from '../domain/period-projection';
 import { loadPeriodForecastInput } from './load-period-forecast-input';
 

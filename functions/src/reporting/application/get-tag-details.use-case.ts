@@ -11,7 +11,7 @@ import {
   periodLoadEndDate,
   toWindowPeriod,
   WindowPeriod,
-} from '../domain/period-window';
+} from '../../shared/domain/period-window';
 
 export interface TagSummary {
   tagId: string;
@@ -79,7 +79,7 @@ export class GetTagDetailsUseCase {
         startDate,
         endDate,
       });
-    // Même fenêtre que le prévu (domain/period-window), puis le filtre par tag.
+    // Même fenêtre que le prévu (shared/domain/period-window), puis le filtre par tag.
     const inWindow = window
       ? filterPeriodWindow(allTransactions, window)
       : allTransactions;

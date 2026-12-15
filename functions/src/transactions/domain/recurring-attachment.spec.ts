@@ -2,7 +2,7 @@ import {
   nearestOccurrence,
   pendingIdsOfOccurrence,
 } from './recurring-attachment';
-import { WindowPeriod } from '../../reporting/domain/period-window';
+import { WindowPeriod } from '../../shared/domain/period-window';
 
 const d = (s: string) => new Date(s);
 

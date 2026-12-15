@@ -8,7 +8,7 @@ import { Transaction } from '../domain/transaction.entity';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
-import { toWindowPeriod } from '../../reporting/domain/period-window';
+import { toWindowPeriod } from '../../shared/domain/period-window';
 
 export interface GetTransactionsOptions extends FindAllTransactionsOptions {
   /** Restreint la liste à la fenêtre de cette période (404 si inconnue ou d'un autre compte). */

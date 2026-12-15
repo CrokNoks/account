@@ -9,7 +9,7 @@ import {
   filterPeriodWindow,
   periodLoadEndDate,
   toWindowPeriod,
-} from '../domain/period-window';
+} from '../../shared/domain/period-window';
 
 export interface PeriodForecastSources {
   accountRepository: AccountRepository;
@@ -56,7 +56,7 @@ export async function loadPeriodForecastInput(
 
   // Trois départs en un appel (calculés en base) : tout (prévu), pointées (En banque),
   // non pending (À venir). Une panne remonte, jamais un départ à 0.
-  // Fenêtre unique (domain/period-window) : période active = pas de borne haute
+  // Fenêtre unique (shared/domain/period-window) : période active = pas de borne haute
   // au chargement, la prochaine paie est écartée par le filtre.
   // Les deux lectures ne dépendent que de la période : lancées ensemble.
   const window = toWindowPeriod(period, categories);

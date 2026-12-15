@@ -6,7 +6,7 @@ import { SupabaseTransactionRepository } from './supabase-transaction.repository
 import {
   isInPeriodWindow,
   WindowPeriod,
-} from '../../reporting/domain/period-window';
+} from '../../shared/domain/period-window';
 import { buildSearchFilter } from './search-filter';
 
 const tx = (

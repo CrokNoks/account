@@ -9,7 +9,7 @@ import {
   BalanceStarts,
   PaginatedResult,
 } from '../domain/transaction.repository.interface';
-import { WindowPeriod } from '../../reporting/domain/period-window';
+import { WindowPeriod } from '../../shared/domain/period-window';
 import { buildSearchFilter } from './search-filter';
 import { chunk, IDS_CHUNK_SIZE } from '../../shared/infrastructure/chunk';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';

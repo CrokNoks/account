@@ -1,5 +1,5 @@
 import { Transaction } from './transaction.entity';
-import { WindowPeriod } from '../../reporting/domain/period-window';
+import { WindowPeriod } from '../../shared/domain/period-window';
 
 export interface FindAllTransactionsOptions {
   startDate?: Date;

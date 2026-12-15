@@ -5,7 +5,7 @@ import { TransactionRepository } from '../../transactions/domain/transaction.rep
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { CategoryType } from '../../categories/domain/category.entity';
 import { NotFoundError } from '../../shared/domain/errors';
-import { isInPeriodWindow, toWindowPeriod } from '../domain/period-window';
+import { isInPeriodWindow, toWindowPeriod } from '../../shared/domain/period-window';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 
 export interface EvolutionDataPoint {
@@ -138,7 +138,7 @@ export class GetEvolutionUseCase {
       const startReconciled =
         account.initialBalance + history.sumReconciled[before];
 
-      // 2. Fenêtre : tranche présélectionnée, puis règle partagée (domain/period-window)
+      // 2. Fenêtre : tranche présélectionnée, puis règle partagée (shared/domain/period-window)
       // en juge final. Le départ ne prend que les dates avant le début : une dépense
       // n'est comptée qu'une fois (dans sa fenêtre, ou dans le départ de la suivante).
       const windowPeriod = toWindowPeriod(period, categories);

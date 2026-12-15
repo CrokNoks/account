@@ -7,7 +7,7 @@ import { Period } from '../../periods/domain/period.entity';
 import { NotFoundError } from '../../shared/domain/errors';
 import { addDaysDateOnly, todayDateOnly } from '../../shared/domain/date-only';
 import { buildSpendingPace, PaceWindow } from '../domain/spending-pace';
-import { filterPeriodWindow, toWindowPeriod } from '../domain/period-window';
+import { filterPeriodWindow, toWindowPeriod } from '../../shared/domain/period-window';
 
 export interface SpendingPacePoint {
   day: number;

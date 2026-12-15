@@ -3,7 +3,7 @@ import {
   GetEvolutionUseCase,
   EvolutionDataPoint,
 } from './get-evolution.use-case';
-import * as periodWindow from '../domain/period-window';
+import * as periodWindow from '../../shared/domain/period-window';
 import { AccountRepository } from '../../accounts/domain/account.repository.interface';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
@@ -17,9 +17,9 @@ import {
 import { Transaction } from '../../transactions/domain/transaction.entity';
 
 // Compte des évaluations de la règle de fenêtre (CA6) ; comportement inchangé.
-jest.mock('../domain/period-window', () => {
+jest.mock('../../shared/domain/period-window', () => {
   const actual = jest.requireActual<typeof periodWindow>(
-    '../domain/period-window',
+    '../../shared/domain/period-window',
   );
   return {
     ...actual,

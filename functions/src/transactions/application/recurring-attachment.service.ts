@@ -6,7 +6,7 @@ import { PeriodRepository } from '../../periods/domain/period.repository.interfa
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { DomainValidationError } from '../../shared/domain/errors';
 import { dueDateMetadata } from '../../shared/domain/recurring-due-date';
-import { toWindowPeriod } from '../../reporting/domain/period-window';
+import { toWindowPeriod } from '../../shared/domain/period-window';
 import {
   nearestOccurrence,
   pendingIdsOfOccurrence,

@@ -8,7 +8,7 @@ import { toDateOnly } from '../../shared/domain/date-only';
 import {
   isInPeriodWindow,
   WindowPeriod,
-} from '../../reporting/domain/period-window';
+} from '../../shared/domain/period-window';
 
 /**
  * Rattachement d'une transaction à une récurrente (règles pures).

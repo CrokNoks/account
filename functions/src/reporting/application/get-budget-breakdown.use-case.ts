@@ -11,7 +11,7 @@ import {
   filterPeriodWindow,
   periodLoadEndDate,
   toWindowPeriod,
-} from '../domain/period-window';
+} from '../../shared/domain/period-window';
 import {
   transferDirection,
   type TransferDirection,
@@ -55,7 +55,7 @@ export class GetBudgetBreakdownUseCase {
     ]);
     const period = ensureBelongsToAccount(foundPeriod, accountId, 'Period');
 
-    // Même fenêtre que le prévu (domain/period-window)
+    // Même fenêtre que le prévu (shared/domain/period-window)
     const periodTransactions = filterPeriodWindow(
       await this.transactionRepository.findAllByAccountUnpaginated(accountId, {
         startDate: period.startDate,

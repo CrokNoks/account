@@ -18,7 +18,7 @@ import {
   periodLoadEndDate,
   toWindowPeriod,
   WindowPeriod,
-} from '../domain/period-window';
+} from '../../shared/domain/period-window';
 
 export interface Anomaly {
   id: string;
@@ -42,7 +42,7 @@ export class GetAnomaliesUseCase {
 
   async execute(accountId: string, periodId?: string): Promise<Anomaly[]> {
     let targetStartDate: Date;
-    // Fenêtre d'analyse : celle du prévu (domain/period-window). Sans période,
+    // Fenêtre d'analyse : celle du prévu (shared/domain/period-window). Sans période,
     // le mois en cours jusqu'à aujourd'hui.
     let window: WindowPeriod;
 
