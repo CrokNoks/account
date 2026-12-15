@@ -2,7 +2,7 @@ import { Injectable, Inject, Logger } from '@nestjs/common';
 import { toDateOnly } from '../../shared/domain/date-only';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Transaction } from '../domain/transaction.entity';
-import { toTransactionPayload } from './transaction-payload';
+import { toTransactionPayload } from '../../shared/infrastructure/transaction-payload';
 import {
   TransactionRepository,
   FindAllTransactionsOptions,

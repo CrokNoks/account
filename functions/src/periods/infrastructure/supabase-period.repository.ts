@@ -10,9 +10,9 @@ import {
   PeriodSwitchWriteResult,
 } from '../domain/period.repository.interface';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
-import { toBudgetPayload } from '../../budgets/infrastructure/budget-payload';
+import { toBudgetPayload } from '../../shared/infrastructure/budget-payload';
 import { Transaction } from '../../transactions/domain/transaction.entity';
-import { toTransactionPayload } from '../../transactions/infrastructure/transaction-payload';
+import { toTransactionPayload } from '../../shared/infrastructure/transaction-payload';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 
 interface PeriodRow {

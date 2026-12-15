@@ -10,7 +10,7 @@ import {
   Matches,
 } from 'class-validator';
 import { IsOptionalNotNull } from '../../../shared/infrastructure/is-optional-not-null.decorator';
-import { IgnoredLegacyField } from '../../../accounts/infrastructure/ignored-legacy-field.decorator';
+import { IgnoredLegacyField } from '../../../shared/infrastructure/ignored-legacy-field.decorator';
 import { IsCents } from '../../../shared/infrastructure/is-cents.decorator';
 import { IsCalendarDate } from '../../../shared/infrastructure/is-calendar-date.decorator';
 

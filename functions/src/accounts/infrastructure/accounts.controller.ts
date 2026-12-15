@@ -27,7 +27,7 @@ import {
   ApiBearerAuth,
   ApiProperty,
 } from '@nestjs/swagger';
-import { IgnoredLegacyField } from './ignored-legacy-field.decorator';
+import { IgnoredLegacyField } from '../../shared/infrastructure/ignored-legacy-field.decorator';
 import { Account } from '../domain/account.entity';
 import { parseCents } from '../../shared/domain/cents';
 import { IsCents } from '../../shared/infrastructure/is-cents.decorator';

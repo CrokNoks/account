@@ -7,7 +7,7 @@ import {
   ExpectedBudget,
 } from '../domain/budget.repository.interface';
 import { BudgetInstance } from '../domain/budget-instance.entity';
-import { toBudgetPayload } from './budget-payload';
+import { toBudgetPayload } from '../../shared/infrastructure/budget-payload';
 import { toDomainError } from '../../shared/infrastructure/supabase-error';
 import { chunk } from '../../shared/infrastructure/chunk';
 

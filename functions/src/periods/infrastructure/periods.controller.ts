@@ -34,31 +34,13 @@ import {
   ensureCanBeActivated,
   ensureStartCanMove,
 } from '../domain/period.entity';
-import {
-  IsString,
-  IsArray,
-  ValidateNested,
-  IsBoolean,
-  IsUUID,
-} from 'class-validator';
+import { IsString, IsArray, ValidateNested, IsBoolean } from 'class-validator';
 import { IsOptionalNotNull } from '../../shared/infrastructure/is-optional-not-null.decorator';
 import { Type } from 'class-transformer';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { parseCents } from '../../shared/domain/cents';
-import { IsCents } from '../../shared/infrastructure/is-cents.decorator';
+import { BudgetInitDto } from '../../shared/infrastructure/dto/budget-init.dto';
 import { IsCalendarDate } from '../../shared/infrastructure/is-calendar-date.decorator';
-
-export class BudgetInitDto {
-  @IsUUID()
-  @ApiProperty()
-  categoryId: string;
-
-  @IsCents()
-  @ApiProperty({
-    description: 'Amount allocated in cents (stringified BigInt)',
-  })
-  amountAllocated: string;
-}
 
 export class CreatePeriodDto {
   @IsString()

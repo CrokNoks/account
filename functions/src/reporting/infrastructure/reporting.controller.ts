@@ -85,7 +85,7 @@ import {
   SimulateWhatIfCurveUseCase,
   WhatIfCurveResponse,
 } from '../application/simulate-what-if-curve.use-case';
-import { BudgetInitDto } from '../../periods/infrastructure/periods.controller';
+import { BudgetInitDto } from '../../shared/infrastructure/dto/budget-init.dto';
 import { parseCents } from '../../shared/domain/cents';
 import {
   SimulateWhatIfNextPeriodUseCase,

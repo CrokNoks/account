@@ -1,10 +1,15 @@
-import { BudgetInstance } from '../domain/budget-instance.entity';
-
 /**
  * Forme JSON d'un budget attendue par les fonctions SQL `create_period_with_budgets`
  * et `replace_period_budgets` (supabase/migrations).
  */
-export function toBudgetPayload(instance: BudgetInstance) {
+export function toBudgetPayload(instance: {
+  id: string;
+  periodId: string;
+  categoryId: string;
+  amountAllocated: bigint;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
   return {
     id: instance.id,
     period_id: instance.periodId,
