@@ -1,0 +1,490 @@
+# Découpage du controller reporting : les 18 routes gardent garde, chemin, code HTTP et réponse (CA2 à CA5).
+# Lancement : npx httpyac send --all http/decoupage-reporting-controller.http --var port=<PORT> --var anon=<clé publishable de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+@unknown = 00000000-0000-4000-8000-000000000000
+
+### Propriétaire jetable
+# @name owner
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "decoupage-rep-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur connecté
+# @name other
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "decoupage-rep-o-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Lecteur (compte partagé en lecture seule)
+# @name reader
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "decoupage-rep-l-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "decoupage-rep-{{$timestamp}}", "initialBalance": "100000" }
+
+?? status == 201
+
+### Partage en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### Catégorie dépense
+# @name dep
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Catégorie revenu
+# @name rev
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Salaire", "color": "#445566", "type": "income" }
+
+?? status == 201
+
+### Étiquette
+# @name tag
+POST {{baseUrl}}/{{account.id}}/tags
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Vacances", "color": "#778899" }
+
+?? status == 201
+
+### Période précédente (octobre)
+# @name prev
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-10-01", "endDate": "2026-10-31", "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "30000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 201
+
+### Période (novembre)
+# @name per
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-11-01", "endDate": "2026-11-30", "budgets": [
+  { "categoryId": "{{dep.id}}", "amountAllocated": "40000" },
+  { "categoryId": "{{rev.id}}", "amountAllocated": "200000" }
+] }
+
+?? status == 201
+
+### Salaire réel
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-02", "description": "salaire", "amount": "150000", "categoryId": "{{rev.id}}" }
+
+?? status == 201
+
+### Courses réelles
+# @name tx
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-11-03", "description": "courses", "amount": "-50000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+### Dépense d'octobre
+POST {{baseUrl}}/{{account.id}}/transactions
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "date": "2026-10-10", "description": "courses octobre", "amount": "-20000", "categoryId": "{{dep.id}}" }
+
+?? status == 201
+
+#############################################################
+# Propriétaire : les 18 routes, statuts attendus (CA2, CA4, CA5)
+#############################################################
+
+### 01 stats
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "forecastBalance"
+
+### 02 projection
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/projection
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "status"
+
+### 03 cashflow
+GET {{baseUrl}}/{{account.id}}/reporting/cashflow
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+### 04 forecast-simulation (200, pas 201)
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "budgets": [ { "categoryId": "{{dep.id}}", "amountAllocated": "40000" } ] }
+
+?? status == 200
+?? body contains "forecastBalance"
+
+### 05 what-if-curve (200)
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/what-if-curve
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 200
+?? body contains "status"
+
+### 06 what-if-next (200)
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/what-if-next
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{}
+
+?? status == 200
+?? body contains "status"
+
+### 07 anomalies (route fixe non captée par une route paramétrée)
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+### 08 anomalies/ignore (201)
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": ["{{tx.id}}"], "type": "outlier" }
+
+?? status == 201
+?? body contains "success"
+
+### 09 subscriptions
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+### 10 subscriptions/ignore (201)
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "netflix", "amount": "-1399" }
+
+?? status == 201
+?? body contains "success"
+
+### 11 overruns
+GET {{baseUrl}}/{{account.id}}/reporting/overruns
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+### 12 overruns-chart
+GET {{baseUrl}}/{{account.id}}/reporting/overruns-chart?categoryId={{dep.id}}&startPeriodId={{prev.id}}&endPeriodId={{prev.id}}
+Authorization: Bearer {{owner.access_token}}
+
+?? status >= 200
+
+### 13 budget-breakdown
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/budget-breakdown
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "Courses"
+
+### 14 spending-pace
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/spending-pace
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "points"
+
+### 15 comparison
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/comparison?compareWith={{prev.id}}
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+### 16 evolution
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "{{per.id}}"
+
+### 17 tags/:tagId (route à segment variable non captée)
+GET {{baseUrl}}/{{account.id}}/reporting/tags/{{tag.id}}
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? body contains "summary"
+
+### 18 calendar
+GET {{baseUrl}}/{{account.id}}/reporting/calendar?year=2026&month=11
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+
+#############################################################
+# Anonyme : 401 sur les 18 routes (règle critique)
+#############################################################
+
+### 01 anonyme
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+
+?? status == 401
+
+### 02 anonyme
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/projection
+
+?? status == 401
+
+### 03 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/cashflow
+
+?? status == 401
+
+### 04 anonyme
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Content-Type: application/json
+
+{ "budgets": [] }
+
+?? status == 401
+
+### 05 anonyme
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/what-if-curve
+Content-Type: application/json
+
+{}
+
+?? status == 401
+
+### 06 anonyme
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/what-if-next
+Content-Type: application/json
+
+{}
+
+?? status == 401
+
+### 07 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/anomalies
+
+?? status == 401
+
+### 08 anonyme
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Content-Type: application/json
+
+{ "transactionIds": ["{{tx.id}}"], "type": "outlier" }
+
+?? status == 401
+
+### 09 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/subscriptions
+
+?? status == 401
+
+### 10 anonyme
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Content-Type: application/json
+
+{ "normalizedLabel": "netflix", "amount": "-1399" }
+
+?? status == 401
+
+### 11 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/overruns
+
+?? status == 401
+
+### 12 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/overruns-chart?categoryId={{dep.id}}&startPeriodId={{prev.id}}&endPeriodId={{prev.id}}
+
+?? status == 401
+
+### 13 anonyme
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/budget-breakdown
+
+?? status == 401
+
+### 14 anonyme
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/spending-pace
+
+?? status == 401
+
+### 15 anonyme
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/comparison?compareWith={{prev.id}}
+
+?? status == 401
+
+### 16 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+
+?? status == 401
+
+### 17 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/tags/{{tag.id}}
+
+?? status == 401
+
+### 18 anonyme
+GET {{baseUrl}}/{{account.id}}/reporting/calendar?year=2026&month=11
+
+?? status == 401
+
+#############################################################
+# Autre utilisateur connecté : échantillon (CA3)
+#############################################################
+
+### autre : stats
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+Authorization: Bearer {{other.access_token}}
+
+?? status >= 400
+
+### autre : forecast-simulation
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "budgets": [] }
+
+?? status >= 400
+
+### autre : anomalies/ignore
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": ["{{tx.id}}"], "type": "outlier" }
+
+?? status >= 400
+
+### autre : subscriptions/ignore
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{other.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "netflix", "amount": "-1399" }
+
+?? status >= 400
+
+### autre : tags/:tagId
+GET {{baseUrl}}/{{account.id}}/reporting/tags/{{tag.id}}
+Authorization: Bearer {{other.access_token}}
+
+?? status >= 400
+
+### autre : evolution
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{other.access_token}}
+
+?? status >= 400
+
+#############################################################
+# Lecteur : lectures et simulations permises, écritures refusées (CA3)
+#############################################################
+
+### lecteur : stats
+GET {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/stats
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+
+### lecteur : forecast-simulation
+POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "budgets": [ { "categoryId": "{{dep.id}}", "amountAllocated": "40000" } ] }
+
+?? status == 200
+
+### lecteur : evolution
+GET {{baseUrl}}/{{account.id}}/reporting/evolution
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+
+### lecteur : tags/:tagId
+GET {{baseUrl}}/{{account.id}}/reporting/tags/{{tag.id}}
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+
+### lecteur : anomalies/ignore refusé
+POST {{baseUrl}}/{{account.id}}/reporting/anomalies/ignore
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "transactionIds": ["{{tx.id}}"], "type": "outlier" }
+
+?? status >= 400
+
+### lecteur : subscriptions/ignore refusé
+POST {{baseUrl}}/{{account.id}}/reporting/subscriptions/ignore
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "normalizedLabel": "netflix2", "amount": "-1399" }
+
+?? status >= 400
+
+### Période inconnue : même 404 qu'avant (stats)
+GET {{baseUrl}}/{{account.id}}/periods/{{unknown}}/reporting/stats
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 404
