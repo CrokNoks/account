@@ -27,17 +27,13 @@ import {
 import { CreatePeriodWithBudgetsUseCase } from '../application/create-period-with-budgets.use-case';
 import { UpdatePeriodBudgetsUseCase } from '../application/update-period-budgets.use-case';
 import { DeletePeriodUseCase } from '../application/delete-period.use-case';
-import { PeriodRepository } from '../domain/period.repository.interface';
-import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
-import {
-  Period,
-  ensureCanBeActivated,
-  ensureStartCanMove,
-} from '../domain/period.entity';
+import { ListPeriodsUseCase } from '../application/list-periods.use-case';
+import { GetPeriodUseCase } from '../application/get-period.use-case';
+import { GetPeriodBudgetsUseCase } from '../application/get-period-budgets.use-case';
+import { UpdatePeriodUseCase } from '../application/update-period.use-case';
 import { IsString, IsArray, ValidateNested, IsBoolean } from 'class-validator';
 import { IsOptionalNotNull } from '../../shared/infrastructure/is-optional-not-null.decorator';
 import { Type } from 'class-transformer';
-import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { parseCents } from '../../shared/domain/cents';
 import { BudgetInitDto } from '../../shared/infrastructure/dto/budget-init.dto';
 import { IsCalendarDate } from '../../shared/infrastructure/is-calendar-date.decorator';
@@ -117,15 +113,17 @@ export class PeriodsController {
     private readonly createPeriodWithBudgetsUseCase: CreatePeriodWithBudgetsUseCase,
     private readonly updatePeriodBudgetsUseCase: UpdatePeriodBudgetsUseCase,
     private readonly deletePeriodUseCase: DeletePeriodUseCase,
-    private readonly periodRepository: PeriodRepository,
-    private readonly budgetRepository: BudgetRepository,
+    private readonly listPeriodsUseCase: ListPeriodsUseCase,
+    private readonly getPeriodUseCase: GetPeriodUseCase,
+    private readonly getPeriodBudgetsUseCase: GetPeriodBudgetsUseCase,
+    private readonly updatePeriodUseCase: UpdatePeriodUseCase,
   ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get all periods for this account' })
   @ApiResponse({ status: 200 })
   async findAll(@Param('accountId') accountId: string) {
-    return this.periodRepository.findAllByAccount(accountId);
+    return this.listPeriodsUseCase.execute({ accountId });
   }
 
   @Get('draft-init')
@@ -144,8 +142,10 @@ export class PeriodsController {
     @Param('accountId') accountId: string,
     @Param('id') id: string,
   ) {
-    await this.getOwnedPeriod(accountId, id);
-    const budgets = await this.budgetRepository.findAllByPeriod(id);
+    const budgets = await this.getPeriodBudgetsUseCase.execute({
+      accountId,
+      periodId: id,
+    });
     return budgets.map((b) => ({
       id: b.id,
       categoryId: b.categoryId,
@@ -161,7 +161,6 @@ export class PeriodsController {
     @Param('id') id: string,
     @Body() dto: UpdateBudgetsDto,
   ) {
-    await this.getOwnedPeriod(accountId, id);
     const result = await this.updatePeriodBudgetsUseCase.execute({
       accountId,
       periodId: id,
@@ -189,7 +188,7 @@ export class PeriodsController {
     @Param('accountId') accountId: string,
     @Param('id') id: string,
   ) {
-    return this.getOwnedPeriod(accountId, id);
+    return this.getPeriodUseCase.execute({ accountId, periodId: id });
   }
 
   @Patch(':id')
@@ -200,32 +199,15 @@ export class PeriodsController {
     @Param('id') id: string,
     @Body() dto: UpdatePeriodDto,
   ) {
-    const existing = await this.getOwnedPeriod(accountId, id);
-
-    const updated = new Period({
-      id: existing.id,
-      accountId: existing.accountId,
-      startDate: dto.startDate
-        ? parseDateOnly(dto.startDate)
-        : existing.startDate,
-      endDate: dto.endDate ? parseDateOnly(dto.endDate) : existing.endDate,
-      estimatedEndDate: existing.estimatedEndDate,
-      isActive: dto.isActive !== undefined ? dto.isActive : existing.isActive,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
+    const updated = await this.updatePeriodUseCase.execute({
+      accountId,
+      periodId: id,
+      changes: {
+        startDate: dto.startDate ? parseDateOnly(dto.startDate) : undefined,
+        endDate: dto.endDate ? parseDateOnly(dto.endDate) : undefined,
+        isActive: dto.isActive,
+      },
     });
-
-    const startMoved =
-      updated.startDate.getTime() !== existing.startDate.getTime();
-    const activating = updated.isActive && !existing.isActive;
-    if (activating || startMoved) {
-      const accountPeriods =
-        await this.periodRepository.findAllByAccount(accountId);
-      ensureCanBeActivated(existing, updated, accountPeriods);
-      ensureStartCanMove(existing, updated, accountPeriods);
-    }
-
-    await this.periodRepository.save(updated);
     return {
       id: updated.id,
       startDate: updated.startDate.toISOString(),
@@ -256,14 +238,6 @@ export class PeriodsController {
     @Param('id') id: string,
   ) {
     return this.deletePeriodUseCase.preview({ accountId, periodId: id });
-  }
-
-  private async getOwnedPeriod(accountId: string, id: string): Promise<Period> {
-    return ensureBelongsToAccount(
-      await this.periodRepository.findById(id),
-      accountId,
-      'Period',
-    );
   }
 
   @Post()

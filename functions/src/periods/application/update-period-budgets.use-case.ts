@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
+import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
+import { PeriodRepository } from '../domain/period.repository.interface';
 import { AccountReferencesService } from '../../account-references/application/account-references.service';
 
 export interface UpdatePeriodBudgetsCommand {
@@ -23,6 +25,7 @@ export interface UpdatePeriodBudgetsCommand {
 @Injectable()
 export class UpdatePeriodBudgetsUseCase {
   constructor(
+    private readonly periodRepository: PeriodRepository,
     private readonly budgetRepository: BudgetRepository,
     private readonly references: AccountReferencesService,
   ) {}
@@ -30,6 +33,12 @@ export class UpdatePeriodBudgetsUseCase {
   async execute(
     command: UpdatePeriodBudgetsCommand,
   ): Promise<BudgetInstance[]> {
+    // 404 de période avant toute lecture de catégories (puis 400 des références).
+    ensureBelongsToAccount(
+      await this.periodRepository.findById(command.periodId),
+      command.accountId,
+      'Period',
+    );
     await this.references.ensureCategories(
       command.accountId,
       command.budgets.map((b) => b.categoryId),

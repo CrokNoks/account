@@ -1,10 +1,13 @@
 import { UpdatePeriodBudgetsUseCase } from './update-period-budgets.use-case';
+import { PeriodRepository } from '../domain/period.repository.interface';
+import { Period } from '../domain/period.entity';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
 import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   BudgetsChangedError,
   DomainValidationError,
+  NotFoundError,
 } from '../../shared/domain/errors';
 
 describe('UpdatePeriodBudgetsUseCase', () => {
@@ -13,13 +16,25 @@ describe('UpdatePeriodBudgetsUseCase', () => {
   };
   let useCase: UpdatePeriodBudgetsUseCase;
   let refs: { ensureCategories: jest.Mock };
+  let periods: { findById: jest.Mock };
 
   beforeEach(() => {
     repository = {
       replaceForPeriod: jest.fn().mockResolvedValue(undefined),
     };
     refs = { ensureCategories: jest.fn().mockResolvedValue(undefined) };
+    periods = {
+      findById: jest.fn().mockResolvedValue(
+        Period.create({
+          id: 'per-1',
+          accountId: 'acc-1',
+          startDate: new Date('2026-01-01'),
+          endDate: null,
+        }),
+      ),
+    };
     useCase = new UpdatePeriodBudgetsUseCase(
+      periods as unknown as PeriodRepository,
       repository as unknown as BudgetRepository,
       refs as unknown as AccountReferencesService,
     );
@@ -40,6 +55,49 @@ describe('UpdatePeriodBudgetsUseCase', () => {
     expect(result).toHaveLength(2);
     expect(result.every((b) => b instanceof BudgetInstance)).toBe(true);
     expect(result.every((b) => b.periodId === 'per-1')).toBe(true);
+  });
+
+  it.each([
+    ['unknown', null],
+    [
+      'of another account',
+      Period.create({
+        id: 'per-1',
+        accountId: 'acc-2',
+        startDate: new Date('2026-01-01'),
+        endDate: null,
+      }),
+    ],
+  ])(
+    'answers 404 for a period %s, before reading categories and without writing',
+    async (_label, found) => {
+      periods.findById.mockResolvedValue(found);
+
+      await expect(
+        useCase.execute({
+          accountId: 'acc-1',
+          periodId: 'per-1',
+          budgets: [{ categoryId: 'cat-foreign', amountAllocated: BigInt(-1) }],
+        }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(refs.ensureCategories).not.toHaveBeenCalled();
+      expect(repository.replaceForPeriod).not.toHaveBeenCalled();
+    },
+  );
+
+  it('checks the period before the categories (404 then 400)', async () => {
+    periods.findById.mockResolvedValue(null);
+    refs.ensureCategories.mockRejectedValue(
+      new DomainValidationError('Category does not belong to this account'),
+    );
+
+    await expect(
+      useCase.execute({
+        accountId: 'acc-1',
+        periodId: 'per-1',
+        budgets: [{ categoryId: 'cat-foreign', amountAllocated: BigInt(-1) }],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('drops budgets allocated to 0', async () => {
