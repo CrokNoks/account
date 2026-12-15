@@ -48,6 +48,11 @@ jobs:
         working-directory: functions
         run: npx tsc --noEmit
 
+      - name: Dependency rules
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: functions
+        run: npm run deps:check
+
       - name: Unit tests
         if: steps.changes.outputs.changed == 'true'
         working-directory: functions

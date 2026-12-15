@@ -6,6 +6,14 @@ Tout ce qui est propre à ce projet (stack, commandes, environnement, déploieme
 
 - **Back** (`functions/`) : NestJS 11 + TypeScript, déployé en Firebase Functions (`europe-west1`). Pas d'ORM.
   - Un module par domaine (`functions/src/{domaine}/`) : `domain/` (règles pures), `application/` (cas d'usage `*.use-case.ts`), `infrastructure/` (controller, DTO `class-validator`, dépôt `supabase-*.repository.ts`). Tests `*.spec.ts` à côté.
+  - **Carte des contextes** (règles vérifiées par `npm run deps:check`, config `functions/.dependency-cruiser.cjs`, specs comprises) :
+    - Modules métier : accounts, budgets, categories, notifications, periods, recurring, reporting, smart-rules, tags, transactions. Couches : `domain/` → `application/` → `infrastructure/`.
+    - `domain/` n'importe que des `domain/` (le sien, `shared/domain/`, celui d'un autre module : noyau partagé accepté). Jamais application, infrastructure ni composition.
+    - `application/` n'importe jamais `infrastructure/` ; l'`application/` d'un autre module reste permise.
+    - Un module n'importe pas l'`infrastructure/` d'un autre module.
+    - `shared/` : noyau commun (domain, application, infrastructure transverses), n'importe aucun module métier. `auth/` et `supabase/` : infrastructure transverse, importables par tous.
+    - Composition (`*.module.ts`, `app.module.ts`, `main.ts`, `app.controller.ts`) : peut tout importer.
+    - Écarts connus : exceptions nommées (fichier → fichier) dans la config, « à supprimer au cycle 2 ». Jamais d'exception par dossier ; une nouvelle violation fait échouer la commande.
   - Accès aux données par supabase-js (PostgREST) dans les dépôts. Une valeur utilisateur n'est jamais concaténée dans un filtre PostgREST (`.or()`, `imatch`) sans échappement (`transactions/infrastructure/search-filter.ts`).
   - Plusieurs écritures liées = une fonction SQL appelée par `.rpc()` (une seule transaction base), dans une migration.
   - Colonnes en snake_case en base (`account_id`), camelCase dans l'API (`accountId`) ; le mapping est dans le dépôt. Montants en centimes (`BIGINT`), renvoyés en texte par l'API.
@@ -21,10 +29,10 @@ Tout ce qui est propre à ce projet (stack, commandes, environnement, déploieme
 ## Commandes
 
 - **Vérification rapide** (à chaque commit) :
-  - back : `cd functions && npx tsc --noEmit && npx jest <fichiers>`
+  - back : `cd functions && npx tsc --noEmit && npm run deps:check && npx jest <fichiers>`
   - front : `cd frontend && npx tsc --noEmit && npx vitest run <fichiers>`
 - **Vérification complète** (une fois avant le garde-fou), toutes au vert :
-  - back : `npx tsc --noEmit`, `npm run build`, `npx jest`, `npm run test:e2e` (dans `functions/`, Supabase local démarré)
+  - back : `npx tsc --noEmit`, `npm run deps:check`, `npm run build`, `npx jest`, `npm run test:e2e` (dans `functions/`, Supabase local démarré)
   - front : `npx tsc --noEmit`, `npm run build`, `npm test` (dans `frontend/`). `import/page.test.tsx` est instable en suite complète (dépassement de délai) : le relancer seul avant de conclure.
   - base : `npm run test:sql` (à la racine ; il faut `psql`).
 - **Tests e2e du back** : l'application de test est montée par `functions/test/e2e-app.ts` avec des faux dépôts. Une nouvelle méthode de dépôt doit y avoir son faux, sinon les e2e cassent sans bruit.
