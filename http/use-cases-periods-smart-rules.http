@@ -1,0 +1,634 @@
+# Périodes et règles intelligentes derrière des cas d'usage : mêmes réponses, mêmes droits.
+# Acteurs : A propriétaire, B partage en lecture seule, C connecté sans partage, anonyme.
+# Lancement : npx httpyac send --all http/use-cases-periods-smart-rules.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande, jamais du fichier ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### A : propriétaire
+# @name a
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "ups-a-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### B : partage en lecture seule
+# @name b
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "ups-b-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### C : sans partage
+# @name c
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "ups-c-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### A crée un compte
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "ups-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+### A partage le compte à B en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "email": "{{b.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### A crée une catégorie
+# @name cat
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### A crée une catégorie d'un second compte (référence étrangère)
+# @name account2
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "ups2-{{$timestamp}}", "initialBalance": "0" }
+
+?? status == 201
+
+###
+# @name cat2
+POST {{baseUrl}}/{{account2.id}}/categories
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "name": "Autre", "color": "#445566", "type": "expense" }
+
+?? status == 201
+
+############ PÉRIODES
+
+### A crée une période fermée (janvier)
+# @name p1
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-01-01", "endDate": "2026-01-31", "budgets": [{ "categoryId": "{{cat.id}}", "amountAllocated": "-40000" }] }
+
+?? status == 201
+?? js response.parsedBody.budgetsCreated == 1
+
+### A crée la période suivante (février)
+# @name p2
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-02-01", "endDate": "2026-02-28", "budgets": [{ "categoryId": "{{cat.id}}", "amountAllocated": "-50000" }] }
+
+?? status == 201
+
+### A liste les périodes (2)
+GET {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### A lit une période
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? body contains {{p1.id}}
+
+### A lit les budgets d'une période (montant en texte)
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].amountAllocated === '-40000' == true
+?? body contains {{cat.id}}
+
+### A remplace les budgets
+PUT {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "budgets": [{ "categoryId": "{{cat.id}}", "amountAllocated": "-45000" }] }
+
+?? status == 200
+?? js response.parsedBody[0].amountAllocated === '-45000' == true
+
+### A remplace les budgets avec une catégorie d'un autre compte : 400, rien écrit
+PUT {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "budgets": [{ "categoryId": "{{cat2.id}}", "amountAllocated": "-1" }] }
+
+?? status == 400
+
+### Les budgets sont restés à -45000
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody[0].amountAllocated === '-45000' == true
+
+### A : période inconnue (404) avant la vérification des catégories étrangères
+PUT {{baseUrl}}/{{account.id}}/periods/00000000-0000-4000-8000-0000000000aa/budgets
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "budgets": [{ "categoryId": "{{cat2.id}}", "amountAllocated": "-1" }] }
+
+?? status == 404
+
+### A : période d'un autre compte via l'URL de ce compte : 404 identique
+GET {{baseUrl}}/{{account2.id}}/periods/{{p1.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 404
+
+### A : période inconnue : même 404
+GET {{baseUrl}}/{{account.id}}/periods/00000000-0000-4000-8000-0000000000aa
+Authorization: Bearer {{a.access_token}}
+
+?? status == 404
+
+### A : un accountId dans le corps du PATCH est refusé
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "isActive": false, "accountId": "{{account2.id}}" }
+
+?? status == 400
+
+### A : réactiver une ancienne période (janvier) alors que février est plus récente : 409 PERIOD_NOT_LATEST
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "isActive": true }
+
+?? status == 409
+?? body contains PERIOD_NOT_LATEST
+
+### A : la fin de février change seule (toujours permis)
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "endDate": "2026-03-05" }
+
+?? status == 200
+?? js response.parsedBody.endDate === '2026-03-05T00:00:00.000Z' == true
+?? body contains {{p2.id}}
+
+### A : une période fermée ne peut pas commencer après l'active (409 PERIOD_AFTER_ACTIVE)
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-02-15", "endDate": "2026-02-20" }
+
+?? status == 409
+?? body contains PERIOD_AFTER_ACTIVE
+
+### A : l'active (février) ne peut pas commencer avant janvier (409 PERIOD_BEFORE_EXISTING)
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2025-12-15" }
+
+?? status == 409
+?? body contains PERIOD_BEFORE_EXISTING
+
+### A : le début de janvier peut avancer (fermée, avant l'active)
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-01-05" }
+
+?? status == 200
+?? js response.parsedBody.startDate === '2026-01-05T00:00:00.000Z' == true
+?? js response.parsedBody.isActive == false
+
+### A : aperçu de suppression
+GET {{baseUrl}}/{{account.id}}/periods/{{p2.id}}/deletion-preview
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+
+### B (lecture seule) lit la liste, une période et ses budgets
+GET {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{b.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+###
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{b.access_token}}
+
+?? status == 200
+
+###
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{b.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+
+### B : aperçu de suppression (lecture) permis
+GET {{baseUrl}}/{{account.id}}/periods/{{p2.id}}/deletion-preview
+Authorization: Bearer {{b.access_token}}
+
+?? status == 200
+
+### B : écritures de périodes refusées (403)
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-04-01", "endDate": "2026-04-30", "budgets": [] }
+
+?? status == 403
+
+###
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "endDate": "2026-03-20" }
+
+?? status == 403
+
+###
+PUT {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "budgets": [{ "categoryId": "{{cat.id}}", "amountAllocated": "-1" }] }
+
+?? status == 403
+
+###
+DELETE {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{b.access_token}}
+
+?? status == 403
+
+### C (sans accès) : lecture d'une période et de ses budgets : 404
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+Authorization: Bearer {{c.access_token}}
+
+?? status == 404
+
+###
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{c.access_token}}
+
+?? status == 404
+
+### C : liste vide (RLS)
+GET {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{c.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+### C : écritures refusées, rien d'écrit
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{c.access_token}}
+Content-Type: application/json
+
+{ "endDate": "2026-03-25" }
+
+?? status == 404
+
+###
+PUT {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Authorization: Bearer {{c.access_token}}
+Content-Type: application/json
+
+{ "budgets": [{ "categoryId": "{{cat.id}}", "amountAllocated": "-1" }] }
+
+?? status == 404
+
+###
+DELETE {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{c.access_token}}
+
+?? status == 404
+
+###
+POST {{baseUrl}}/{{account.id}}/periods
+Authorization: Bearer {{c.access_token}}
+Content-Type: application/json
+
+{ "startDate": "2026-04-01", "endDate": "2026-04-30", "budgets": [] }
+
+?? status == 403
+
+### Anonyme : 401 sur chaque route de période
+GET {{baseUrl}}/{{account.id}}/periods
+
+?? status == 401
+
+###
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}
+
+?? status == 401
+
+###
+GET {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+
+?? status == 401
+
+###
+PATCH {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Content-Type: application/json
+
+{ "endDate": "2026-03-25" }
+
+?? status == 401
+
+###
+PUT {{baseUrl}}/{{account.id}}/periods/{{p1.id}}/budgets
+Content-Type: application/json
+
+{ "budgets": [] }
+
+?? status == 401
+
+###
+DELETE {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+
+?? status == 401
+
+### A : rien n'a bougé pour février (fin au 5 mars, toujours active), janvier à 45000
+GET {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.isActive == true
+?? body contains 2026-03-05
+
+### A supprime février (204) : janvier est rouvert
+DELETE {{baseUrl}}/{{account.id}}/periods/{{p2.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 204
+
+############ RÈGLES INTELLIGENTES
+
+### A crée une règle minimale : défauts
+# @name rule
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "pattern": "netflix" }
+
+?? status == 201
+?? js response.parsedBody.categoryId == null
+?? js response.parsedBody.priority == 0
+?? js response.parsedBody.tagIds.length == 0
+?? body contains {{account.id}}
+
+### A crée une règle avec catégorie et priorité
+# @name rule2
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "pattern": "carrefour", "categoryId": "{{cat.id}}", "priority": 5 }
+
+?? status == 201
+?? js response.parsedBody.priority == 5
+
+### A : catégorie d'un autre compte : 400, rien créé
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "pattern": "intrus", "categoryId": "{{cat2.id}}" }
+
+?? status == 400
+
+### A : un accountId dans le corps est refusé
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "pattern": "intrus", "accountId": "{{account2.id}}" }
+
+?? status == 400
+
+### A liste (2 règles, pas d'intrus)
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+?? js response.body.includes('intrus') == false
+
+### A modifie la priorité seule : le reste est inchangé
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "priority": 9 }
+
+?? status == 200
+?? js response.parsedBody.priority == 9
+?? js response.parsedBody.pattern === 'carrefour' == true
+?? body contains {{cat.id}}
+
+### A efface la catégorie avec null
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "categoryId": null }
+
+?? status == 200
+?? js response.parsedBody.categoryId == null
+?? js response.parsedBody.priority == 9
+
+### A : catégorie d'un autre compte en modification : 400
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule2.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{cat2.id}}" }
+
+?? status == 400
+
+### A : règle inconnue : 404 avant la vérification des références
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/00000000-0000-4000-8000-0000000000aa
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "categoryId": "{{cat2.id}}" }
+
+?? status == 404
+
+### A : règle via l'URL d'un autre compte : 404
+PATCH {{baseUrl}}/{{account2.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "priority": 1 }
+
+?? status == 404
+
+### A : accountId ou id dans le corps du PATCH : 400
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{a.access_token}}
+Content-Type: application/json
+
+{ "priority": 1, "accountId": "{{account2.id}}" }
+
+?? status == 400
+
+### B (lecture seule) lit
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{b.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### B : création, modification, suppression refusées (403)
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "pattern": "pirate" }
+
+?? status == 403
+
+###
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{b.access_token}}
+Content-Type: application/json
+
+{ "pattern": "pirate" }
+
+?? status == 403
+
+###
+DELETE {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{b.access_token}}
+
+?? status == 403
+
+### C (sans accès) : liste vide, écritures refusées
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{c.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+###
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{c.access_token}}
+Content-Type: application/json
+
+{ "pattern": "pirate" }
+
+?? status == 403
+
+###
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{c.access_token}}
+Content-Type: application/json
+
+{ "pattern": "pirate" }
+
+?? status == 404
+
+###
+DELETE {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{c.access_token}}
+
+?? status == 404
+
+### Anonyme : 401
+GET {{baseUrl}}/{{account.id}}/smart-rules
+
+?? status == 401
+
+###
+POST {{baseUrl}}/{{account.id}}/smart-rules
+Content-Type: application/json
+
+{ "pattern": "x" }
+
+?? status == 401
+
+###
+PATCH {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Content-Type: application/json
+
+{ "pattern": "x" }
+
+?? status == 401
+
+###
+DELETE {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+
+?? status == 401
+
+### A : rien de pirate, 2 règles intactes
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 2
+?? js response.body.includes('pirate') == false
+
+### A supprime une règle (204), l'autre reste
+DELETE {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 204
+
+###
+GET {{baseUrl}}/{{account.id}}/smart-rules
+Authorization: Bearer {{a.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.body.includes('netflix') == false
+
+### A : suppression d'une règle déjà supprimée : 404
+DELETE {{baseUrl}}/{{account.id}}/smart-rules/{{rule.id}}
+Authorization: Bearer {{a.access_token}}
+
+?? status == 404
