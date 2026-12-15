@@ -16,10 +16,11 @@ import {
   ApiProperty,
   ApiResponse,
 } from '@nestjs/swagger';
-import { AccountReferencesService } from '../../account-references/application/account-references.service';
-import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
-import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
+import { ListSmartRulesUseCase } from '../application/list-smart-rules.use-case';
+import { CreateSmartRuleUseCase } from '../application/create-smart-rule.use-case';
+import { UpdateSmartRuleUseCase } from '../application/update-smart-rule.use-case';
+import { DeleteSmartRuleUseCase } from '../application/delete-smart-rule.use-case';
 import { SmartRule } from '../domain/smart-rule.entity';
 import {
   IsString,
@@ -87,14 +88,16 @@ class UpdateSmartRuleDto {
 @Controller(':accountId/smart-rules')
 export class SmartRulesController {
   constructor(
-    private readonly repository: SmartRuleRepository,
-    private readonly references: AccountReferencesService,
+    private readonly listSmartRulesUseCase: ListSmartRulesUseCase,
+    private readonly createSmartRuleUseCase: CreateSmartRuleUseCase,
+    private readonly updateSmartRuleUseCase: UpdateSmartRuleUseCase,
+    private readonly deleteSmartRuleUseCase: DeleteSmartRuleUseCase,
   ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get all smart rules' })
   async findAll(@Param('accountId') accountId: string) {
-    const rules = await this.repository.findAllByAccount(accountId);
+    const rules = await this.listSmartRulesUseCase.execute({ accountId });
     return rules.map((r) => this.mapToResponse(r));
   }
 
@@ -104,20 +107,13 @@ export class SmartRulesController {
     @Param('accountId') accountId: string,
     @Body() dto: CreateSmartRuleDto,
   ) {
-    await this.references.ensureReferences(accountId, {
-      categoryId: dto.categoryId,
-      tagIds: dto.tagIds,
-    });
-
-    const rule = SmartRule.create({
+    const rule = await this.createSmartRuleUseCase.execute({
       accountId,
       pattern: dto.pattern,
-      categoryId: dto.categoryId || null,
-      tagIds: dto.tagIds || [],
-      priority: dto.priority || 0,
+      categoryId: dto.categoryId,
+      tagIds: dto.tagIds,
+      priority: dto.priority,
     });
-
-    await this.repository.save(rule);
     return this.mapToResponse(rule);
   }
 
@@ -128,23 +124,16 @@ export class SmartRulesController {
     @Param('id') id: string,
     @Body() dto: UpdateSmartRuleDto,
   ) {
-    const rule = ensureBelongsToAccount(
-      await this.repository.findById(id),
+    const rule = await this.updateSmartRuleUseCase.execute({
       accountId,
-      'Smart rule',
-    );
-
-    await this.references.ensureReferences(accountId, {
-      categoryId: dto.categoryId,
-      tagIds: dto.tagIds,
+      ruleId: id,
+      changes: {
+        pattern: dto.pattern,
+        categoryId: dto.categoryId,
+        tagIds: dto.tagIds,
+        priority: dto.priority,
+      },
     });
-
-    if (dto.pattern !== undefined) rule.updatePattern(dto.pattern);
-    if (dto.categoryId !== undefined) rule.updateCategory(dto.categoryId);
-    if (dto.tagIds !== undefined) rule.updateTags(dto.tagIds);
-    if (dto.priority !== undefined) rule.updatePriority(dto.priority);
-
-    await this.repository.save(rule);
     return this.mapToResponse(rule);
   }
 
@@ -153,12 +142,7 @@ export class SmartRulesController {
   @ApiOperation({ summary: 'Delete a smart rule' })
   @ApiResponse({ status: 204 })
   async remove(@Param('accountId') accountId: string, @Param('id') id: string) {
-    ensureBelongsToAccount(
-      await this.repository.findById(id),
-      accountId,
-      'Smart rule',
-    );
-    await this.repository.delete(id);
+    await this.deleteSmartRuleUseCase.execute({ accountId, ruleId: id });
   }
 
   private mapToResponse(r: SmartRule) {
