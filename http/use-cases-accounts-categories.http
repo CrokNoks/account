@@ -1,0 +1,355 @@
+# Cas d'usage accounts/categories : droits sur partages, mise à jour du compte, permission de GET /accounts, modification de catégorie.
+# Lancement : npx httpyac send --all http/use-cases-accounts-categories.http --var port=8080 --var anon=<ANON_KEY de `supabase status`>
+# (la clé vient de la ligne de commande ; les utilisateurs sont jetables, créés par le fichier)
+@baseUrl = http://localhost:{{port}}
+@authUrl = http://127.0.0.1:54321/auth/v1
+
+### Propriétaire
+# @name owner
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "uc-owner-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Lecteur (partage en lecture seule)
+# @name reader
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "uc-reader-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Autre utilisateur sans accès
+# @name stranger
+POST {{authUrl}}/signup
+apikey: {{anon}}
+Content-Type: application/json
+
+{ "email": "uc-stranger-{{$timestamp}}@example.com", "password": "Password123!" }
+
+?? status == 200
+
+### Compte du propriétaire
+# @name account
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "uc-{{$timestamp}}", "initialBalance": "5000" }
+
+?? status == 201
+
+### Autre compte (pour la catégorie d'un autre compte)
+# @name otherAccount
+POST {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "uc-bis-{{$timestamp}}" }
+
+?? status == 201
+
+### Catégorie du compte
+# @name cat
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Courses", "description": "avant", "color": "#112233", "type": "expense" }
+
+?? status == 201
+
+### Propriétaire partage en lecture
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### Propriétaire liste les partages
+GET {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].permission == read
+
+### Lecteur : liste des partages refusée (403)
+GET {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 403
+
+### Autre utilisateur : liste des partages, compte invisible (404)
+GET {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{stranger.access_token}}
+
+?? status == 404
+
+### Anonyme : liste des partages (401)
+GET {{baseUrl}}/accounts/{{account.id}}/shares
+
+?? status == 401
+
+### Lecteur : partager refusé (403)
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "email": "{{stranger.user.email}}", "permission": "write" }
+
+?? status == 403
+
+### Autre utilisateur : partager (404)
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{stranger.access_token}}
+Content-Type: application/json
+
+{ "email": "{{stranger.user.email}}", "permission": "write" }
+
+?? status == 404
+
+### Anonyme : partager (401)
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Content-Type: application/json
+
+{ "email": "{{stranger.user.email}}", "permission": "write" }
+
+?? status == 401
+
+### Lecteur : retirer son propre partage refusé (403), rien n'est supprimé
+DELETE {{baseUrl}}/accounts/{{account.id}}/shares/{{reader.user.id}}
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 403
+
+### Autre utilisateur : retirer un partage (404)
+DELETE {{baseUrl}}/accounts/{{account.id}}/shares/{{reader.user.id}}
+Authorization: Bearer {{stranger.access_token}}
+
+?? status == 404
+
+### Anonyme : retirer un partage (401)
+DELETE {{baseUrl}}/accounts/{{account.id}}/shares/{{reader.user.id}}
+
+?? status == 401
+
+### Le partage existe toujours après les refus
+GET {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+
+### Lecteur : modifier le compte refusé (403)
+PATCH {{baseUrl}}/accounts/{{account.id}}
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 403
+
+### Autre utilisateur : modifier le compte (404)
+PATCH {{baseUrl}}/accounts/{{account.id}}
+Authorization: Bearer {{stranger.access_token}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 404
+
+### Anonyme : modifier le compte (401)
+PATCH {{baseUrl}}/accounts/{{account.id}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 401
+
+### Propriétaire : champs absents inchangés
+PATCH {{baseUrl}}/accounts/{{account.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "renomme" }
+
+?? status == 200
+?? js response.parsedBody.name == renomme
+?? js response.parsedBody.initialBalance == 5000
+
+### Propriétaire : initialBalance "0" appliqué
+PATCH {{baseUrl}}/accounts/{{account.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "initialBalance": "0" }
+
+?? status == 200
+?? js response.parsedBody.name == renomme
+?? js response.parsedBody.initialBalance == 0
+
+### Le compte n'a pas été modifié par les refus
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js response.parsedBody.find(a => a.id == account.id).name == renomme
+?? js response.parsedBody.find(a => a.id == account.id).permission == owner
+
+### Lecteur : GET /accounts renvoie permission read
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].permission == read
+
+### Propriétaire passe le lecteur en écriture, puis permission write
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "write" }
+
+?? status == 201
+
+###
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+?? js response.parsedBody[0].permission == write
+
+### Retour en lecture seule
+POST {{baseUrl}}/accounts/{{account.id}}/shares
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "email": "{{reader.user.email}}", "permission": "read" }
+
+?? status == 201
+
+### Anonyme : GET /accounts (401)
+GET {{baseUrl}}/accounts
+
+?? status == 401
+
+### Catégories : le lecteur lit
+GET {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{reader.access_token}}
+
+?? status == 200
+?? js response.parsedBody.some(c => c.id == cat.id) == true
+
+### Catégories : l'autre utilisateur ne voit rien
+GET {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{stranger.access_token}}
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+### Catégories : anonyme (401)
+GET {{baseUrl}}/{{account.id}}/categories
+
+?? status == 401
+
+### Catégories : le lecteur ne peut pas modifier (403)
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 403
+
+### Catégories : le lecteur ne peut pas régler le déclencheur (403)
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "isPeriodTrigger": true }
+
+?? status == 403
+
+### Catégories : le lecteur ne peut pas créer (403)
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{reader.access_token}}
+Content-Type: application/json
+
+{ "name": "Pirate", "color": "#112233", "type": "expense" }
+
+?? status == 403
+
+### Catégories : l'autre utilisateur ne peut pas modifier (404)
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Authorization: Bearer {{stranger.access_token}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 404
+
+### Catégories : anonyme (401)
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Content-Type: application/json
+
+{ "name": "pirate" }
+
+?? status == 401
+
+### Catégories : la catégorie n'a pas bougé
+GET {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+
+?? status == 200
+?? js response.parsedBody.find(c => c.id == cat.id).name == Courses
+?? js response.parsedBody.find(c => c.id == cat.id).isPeriodTrigger == false
+
+### Catégories : catégorie du compte avec l'URL d'un autre compte (404)
+PATCH {{baseUrl}}/{{otherAccount.id}}/categories/{{cat.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "mauvais compte" }
+
+?? status == 404
+
+### Catégories : propriétaire modifie, description null, déclencheur
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Alimentation", "description": null, "isPeriodTrigger": true }
+
+?? status == 200
+?? js response.parsedBody.name == Alimentation
+?? js response.parsedBody.description == null
+?? js response.parsedBody.isPeriodTrigger == true
+?? js response.parsedBody.color == #112233
+
+### Catégories : renommer seul garde le déclencheur
+PATCH {{baseUrl}}/{{account.id}}/categories/{{cat.id}}
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Alim" }
+
+?? status == 200
+?? js response.parsedBody.isPeriodTrigger == true
+
+### Catégories : propriétaire crée
+POST {{baseUrl}}/{{account.id}}/categories
+Authorization: Bearer {{owner.access_token}}
+Content-Type: application/json
+
+{ "name": "Loisirs", "color": "#445566", "type": "expense" }
+
+?? status == 201
