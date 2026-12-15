@@ -206,7 +206,8 @@ Content-Type: application/json
 ?? body contains "delta":"0"
 ?? body contains "forecastBalance":"148000"
 
-### Budget courses relevé à 1000,00 : dépenses prévues 180000 > réel 150000 : le prévu baisse de 300,00
+### Budget courses relevé à 1000,00 : courses retenu 500,00 -> 1000,00 (max par catégorie), loyer inchangé (réel 1000,00) : le prévu baisse de 500,00
+# prévu = 100000 + 200000 - (100000 + 100000) - 2000 = 98000
 POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
 Authorization: Bearer {{login.access_token}}
 Content-Type: application/json
@@ -219,9 +220,9 @@ Content-Type: application/json
 
 ?? status == 200
 ?? body contains "plannedExpenses":"180000"
-?? body contains "expensesEffect":"-30000"
-?? body contains "delta":"-30000"
-?? body contains "forecastBalance":"118000"
+?? body contains "expensesEffect":"-50000"
+?? body contains "delta":"-50000"
+?? body contains "forecastBalance":"98000"
 
 ### Revenu prévu relevé à 2500,00 : +500,00
 POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
@@ -332,7 +333,8 @@ Content-Type: application/json
 ?? status == 401
 
 ### Parité : simulation de X (courses 1500,00, loyer 800,00, salaire 2500,00)
-# dépenses prévues 230000 > réel ; revenus max(150000, 250000) ; prévu = 100000 + 250000 - 230000 - 2000 = 118000
+# dépenses retenues par catégorie : courses max(50000, 150000) + loyer max(100000, 80000) = 250000 ; revenus max(150000, 250000)
+# prévu = 100000 + 250000 - 250000 - 2000 = 98000
 # @name simX
 POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
 Authorization: Bearer {{login.access_token}}
@@ -345,7 +347,7 @@ Content-Type: application/json
 ] }
 
 ?? status == 200
-?? body contains "forecastBalance":"118000"
+?? body contains "forecastBalance":"98000"
 
 ### Parité : enregistrement de X
 PUT {{baseUrl}}/{{account.id}}/periods/{{per.id}}/budgets
@@ -370,7 +372,8 @@ Authorization: Bearer {{login.access_token}}
 ?? body contains "plannedIncome":"{{simX.plannedIncome}}"
 
 ### Budget à 0 : simulation (loyer à 0)
-# dépenses prévues 150000 ; prévu = 100000 + 250000 - 150000 - 2000 = 198000
+# dépenses retenues : courses max(50000, 150000) + loyer max(100000, 0) = 250000 (le réel du loyer reste compté) ; plannedExpenses = 150000
+# prévu = 100000 + 250000 - 250000 - 2000 = 98000
 # @name simZero
 POST {{baseUrl}}/{{account.id}}/periods/{{per.id}}/reporting/forecast-simulation
 Authorization: Bearer {{login.access_token}}
@@ -384,7 +387,7 @@ Content-Type: application/json
 
 ?? status == 200
 ?? body contains "plannedExpenses":"150000"
-?? body contains "forecastBalance":"198000"
+?? body contains "forecastBalance":"98000"
 
 ### Budget à 0 : enregistrement, le budget du loyer n'est plus enregistré
 PUT {{baseUrl}}/{{account.id}}/periods/{{per.id}}/budgets
