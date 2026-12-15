@@ -1,6 +1,5 @@
 import {
   DomainValidationError,
-  ForbiddenError,
   NotFoundError,
 } from '../../shared/domain/errors';
 import { Injectable } from '@nestjs/common';
@@ -8,6 +7,7 @@ import { AccountShareRepository } from '../domain/account-share.repository.inter
 import { AccountRepository } from '../domain/account.repository.interface';
 import { UserRepository } from '../domain/user.repository.interface';
 import { AccountShare } from '../domain/account-share.entity';
+import { loadOwnedAccount } from './load-owned-account';
 
 export interface ShareAccountInput {
   accountId: string;
@@ -25,13 +25,12 @@ export class ShareAccountUseCase {
   ) {}
 
   async execute(input: ShareAccountInput): Promise<void> {
-    const account = await this.accountRepository.findById(input.accountId);
-    if (!account) throw new NotFoundError('Account not found');
-
-    // Only owner can share
-    if (account.ownerId !== input.initiatorId) {
-      throw new ForbiddenError('Only the account owner can manage shares');
-    }
+    const account = await loadOwnedAccount(
+      this.accountRepository,
+      input.accountId,
+      input.initiatorId,
+      'Only the account owner can manage shares',
+    );
 
     const targetUser = await this.userRepository.findByEmail(input.email);
     if (!targetUser) {

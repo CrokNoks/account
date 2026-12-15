@@ -288,6 +288,18 @@ describe('Accounts and sharing routes (e2e)', () => {
         .expect(403);
       expect(mocks.shares.delete).not.toHaveBeenCalled();
     });
+
+    it('answers 404 for an unknown account, without deleting', async () => {
+      mocks.accounts.findById.mockResolvedValue(null);
+
+      await http()
+        .delete(
+          '/accounts/00000000-0000-4000-8000-000000000101/shares/00000000-0000-4000-8000-000000000105',
+        )
+        .set(auth())
+        .expect(404);
+      expect(mocks.shares.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe('GET /accounts/:id/shares', () => {

@@ -1,4 +1,3 @@
-import { ForbiddenError, NotFoundError } from '../../shared/domain/errors';
 import {
   Controller,
   Post,
@@ -15,8 +14,9 @@ import { Request as ExpressRequest } from 'express';
 import { CreateAccountUseCase } from '../application/create-account.use-case';
 import { GetAccountsUseCase } from '../application/get-accounts.use-case';
 import { ShareAccountUseCase } from '../application/share-account.use-case';
-import { AccountRepository } from '../domain/account.repository.interface';
-import { AccountShareRepository } from '../domain/account-share.repository.interface';
+import { ListAccountSharesUseCase } from '../application/list-account-shares.use-case';
+import { RemoveAccountShareUseCase } from '../application/remove-account-share.use-case';
+import { UpdateAccountUseCase } from '../application/update-account.use-case';
 import { IsString, IsEmail, IsIn, MaxLength, Matches } from 'class-validator';
 import { IsOptionalNotNull } from '../../shared/infrastructure/is-optional-not-null.decorator';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
@@ -28,7 +28,6 @@ import {
   ApiProperty,
 } from '@nestjs/swagger';
 import { IgnoredLegacyField } from '../../shared/infrastructure/ignored-legacy-field.decorator';
-import { Account } from '../domain/account.entity';
 import { parseCents } from '../../shared/domain/cents';
 import { IsCents } from '../../shared/infrastructure/is-cents.decorator';
 
@@ -97,8 +96,9 @@ export class AccountsController {
     private readonly createAccountUseCase: CreateAccountUseCase,
     private readonly getAccountsUseCase: GetAccountsUseCase,
     private readonly shareAccountUseCase: ShareAccountUseCase,
-    private readonly accountRepository: AccountRepository,
-    private readonly accountShareRepository: AccountShareRepository,
+    private readonly listAccountSharesUseCase: ListAccountSharesUseCase,
+    private readonly removeAccountShareUseCase: RemoveAccountShareUseCase,
+    private readonly updateAccountUseCase: UpdateAccountUseCase,
   ) {}
 
   @Get(':id/shares')
@@ -107,8 +107,10 @@ export class AccountsController {
     @Param('id') id: string,
     @Request() req: AuthenticatedRequest,
   ) {
-    await this.assertOwner(id, req.user.id, 'Only owner can list shares');
-    return this.accountShareRepository.findAllByAccount(id);
+    return this.listAccountSharesUseCase.execute({
+      accountId: id,
+      userId: req.user.id,
+    });
   }
 
   @Post(':id/shares')
@@ -136,9 +138,11 @@ export class AccountsController {
     @Param('userId') userId: string,
     @Request() req: AuthenticatedRequest,
   ): Promise<void> {
-    await this.assertOwner(id, req.user.id, 'Only owner can remove shares');
-
-    await this.accountShareRepository.delete(id, userId);
+    await this.removeAccountShareUseCase.execute({
+      accountId: id,
+      userId: req.user.id,
+      shareUserId: userId,
+    });
   }
 
   @Patch(':id')
@@ -149,24 +153,14 @@ export class AccountsController {
     @Body() dto: UpdateAccountDto,
     @Request() req: AuthenticatedRequest,
   ) {
-    const existing = await this.assertOwner(
-      id,
-      req.user.id,
-      'Only owner can update the account',
-    );
-
-    const updated = new Account({
-      id: existing.id,
-      ownerId: existing.ownerId,
-      name: dto.name ?? existing.name,
+    const updated = await this.updateAccountUseCase.execute({
+      accountId: id,
+      userId: req.user.id,
+      name: dto.name,
       initialBalance: dto.initialBalance
         ? parseCents(dto.initialBalance)
-        : existing.initialBalance,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
+        : undefined,
     });
-
-    await this.accountRepository.save(updated);
     return {
       id: updated.id,
       name: updated.name,
@@ -175,17 +169,6 @@ export class AccountsController {
       createdAt: updated.createdAt.toISOString(),
       updatedAt: updated.updatedAt.toISOString(),
     };
-  }
-
-  private async assertOwner(
-    accountId: string,
-    userId: string,
-    message: string,
-  ): Promise<Account> {
-    const account = await this.accountRepository.findById(accountId);
-    if (!account) throw new NotFoundError('Account not found');
-    if (account.ownerId !== userId) throw new ForbiddenError(message);
-    return account;
   }
 
   @Post()
@@ -224,32 +207,16 @@ export class AccountsController {
   @ApiResponse({ status: 200, description: 'List of accounts.' })
   @ApiResponse({ status: 401, description: 'Unauthorized.' })
   async findAll(@Request() req: AuthenticatedRequest) {
-    const accounts = await this.getAccountsUseCase.execute();
+    const accounts = await this.getAccountsUseCase.execute(req.user.id);
 
-    return Promise.all(
-      accounts.map(async (account) => ({
-        id: account.id,
-        name: account.name,
-        ownerId: account.ownerId,
-        initialBalance: account.initialBalance.toString(),
-        createdAt: account.createdAt.toISOString(),
-        updatedAt: account.updatedAt.toISOString(),
-        permission: await this.permissionOf(account, req.user.id),
-      })),
-    );
-  }
-
-  /** Droit de l'appelant sur le compte : propriétaire, sinon son partage ; `read` par prudence. */
-  private async permissionOf(
-    account: { id: string; ownerId: string },
-    userId: string,
-  ): Promise<'owner' | 'write' | 'read'> {
-    if (account.ownerId === userId) return 'owner';
-    const shares = await this.accountShareRepository.findAllByAccount(
-      account.id,
-    );
-    return shares.find((s) => s.userId === userId)?.permission === 'write'
-      ? 'write'
-      : 'read';
+    return accounts.map(({ account, permission }) => ({
+      id: account.id,
+      name: account.name,
+      ownerId: account.ownerId,
+      initialBalance: account.initialBalance.toString(),
+      createdAt: account.createdAt.toISOString(),
+      updatedAt: account.updatedAt.toISOString(),
+      permission,
+    }));
   }
 }

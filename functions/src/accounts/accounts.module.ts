@@ -4,6 +4,9 @@ import { AccountRepository } from './domain/account.repository.interface';
 import { CreateAccountUseCase } from './application/create-account.use-case';
 import { GetAccountsUseCase } from './application/get-accounts.use-case';
 import { ShareAccountUseCase } from './application/share-account.use-case';
+import { ListAccountSharesUseCase } from './application/list-account-shares.use-case';
+import { RemoveAccountShareUseCase } from './application/remove-account-share.use-case';
+import { UpdateAccountUseCase } from './application/update-account.use-case';
 import { AccountsController } from './infrastructure/accounts.controller';
 import { AccountShareRepository } from './domain/account-share.repository.interface';
 import { SupabaseAccountShareRepository } from './infrastructure/supabase-account-share.repository';
@@ -33,8 +36,32 @@ import { SupabaseUserRepository } from './infrastructure/supabase-user.repositor
     },
     {
       provide: GetAccountsUseCase,
+      useFactory: (
+        repository: AccountRepository,
+        shareRepo: AccountShareRepository,
+      ) => new GetAccountsUseCase(repository, shareRepo),
+      inject: [AccountRepository, AccountShareRepository],
+    },
+    {
+      provide: ListAccountSharesUseCase,
+      useFactory: (
+        accRepo: AccountRepository,
+        shareRepo: AccountShareRepository,
+      ) => new ListAccountSharesUseCase(accRepo, shareRepo),
+      inject: [AccountRepository, AccountShareRepository],
+    },
+    {
+      provide: RemoveAccountShareUseCase,
+      useFactory: (
+        accRepo: AccountRepository,
+        shareRepo: AccountShareRepository,
+      ) => new RemoveAccountShareUseCase(accRepo, shareRepo),
+      inject: [AccountRepository, AccountShareRepository],
+    },
+    {
+      provide: UpdateAccountUseCase,
       useFactory: (repository: AccountRepository) =>
-        new GetAccountsUseCase(repository),
+        new UpdateAccountUseCase(repository),
       inject: [AccountRepository],
     },
     {
@@ -54,6 +81,9 @@ import { SupabaseUserRepository } from './infrastructure/supabase-user.repositor
     CreateAccountUseCase,
     GetAccountsUseCase,
     ShareAccountUseCase,
+    ListAccountSharesUseCase,
+    RemoveAccountShareUseCase,
+    UpdateAccountUseCase,
   ],
 })
 export class AccountsModule {}
