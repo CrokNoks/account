@@ -28,7 +28,10 @@ import { AccountReferencesModule } from '../account-references/account-reference
 import { IgnoredAnomalyRepository } from './domain/ignored-anomaly.repository.interface';
 import { SupabaseIgnoredAnomalyRepository } from './infrastructure/supabase-ignored-anomaly.repository';
 import { SupabaseModule } from '../supabase/supabase.module';
-import { ReportingController } from './infrastructure/reporting.controller';
+import { ReportingForecastController } from './infrastructure/forecast.controller';
+import { ReportingWhatIfController } from './infrastructure/what-if.controller';
+import { ReportingAlertsController } from './infrastructure/alerts.controller';
+import { ReportingChartsController } from './infrastructure/charts.controller';
 
 @Module({
   imports: [
@@ -42,7 +45,12 @@ import { ReportingController } from './infrastructure/reporting.controller';
     AccountReferencesModule,
     SupabaseModule,
   ],
-  controllers: [ReportingController],
+  controllers: [
+    ReportingForecastController,
+    ReportingWhatIfController,
+    ReportingAlertsController,
+    ReportingChartsController,
+  ],
   providers: [
     {
       provide: IgnoredAnomalyRepository,
