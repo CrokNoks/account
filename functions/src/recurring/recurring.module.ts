@@ -6,7 +6,7 @@ import { GetRecurringTransactionsUseCase } from './application/get-recurring-tra
 import { CreateRecurringTransactionUseCase } from './application/create-recurring-transaction.use-case';
 import { UpdateRecurringTransactionUseCase } from './application/update-recurring-transaction.use-case';
 import { DeleteRecurringTransactionUseCase } from './application/delete-recurring-transaction.use-case';
-import { AccountReferencesModule } from '../shared/account-references.module';
+import { AccountReferencesModule } from '../account-references/account-references.module';
 import { RecurringController } from './infrastructure/recurring.controller';
 
 @Module({

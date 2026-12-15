@@ -1,7 +1,7 @@
 import { AccountReferencesService } from './account-references.service';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { TagRepository } from '../../tags/domain/tag.repository.interface';
-import { DomainValidationError } from '../domain/errors';
+import { DomainValidationError } from '../../shared/domain/errors';
 
 describe('AccountReferencesService', () => {
   let categories: { findByIds: jest.Mock; findById: jest.Mock };

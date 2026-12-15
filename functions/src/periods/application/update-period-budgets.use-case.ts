@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 
 export interface UpdatePeriodBudgetsCommand {
   accountId: string;

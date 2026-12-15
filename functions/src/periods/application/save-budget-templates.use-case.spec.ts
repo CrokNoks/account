@@ -1,6 +1,6 @@
 import { SaveBudgetTemplatesUseCase } from './save-budget-templates.use-case';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { DomainValidationError } from '../../shared/domain/errors';
 
 describe('SaveBudgetTemplatesUseCase', () => {

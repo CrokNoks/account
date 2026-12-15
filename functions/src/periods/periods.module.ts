@@ -11,7 +11,7 @@ import { CreatePeriodWithBudgetsUseCase } from './application/create-period-with
 import { DeletePeriodUseCase } from './application/delete-period.use-case';
 import { ApplyPeriodSwitchService } from './application/apply-period-switch.service';
 import { UpdatePeriodBudgetsUseCase } from './application/update-period-budgets.use-case';
-import { AccountReferencesModule } from '../shared/account-references.module';
+import { AccountReferencesModule } from '../account-references/account-references.module';
 import { PeriodsController } from './infrastructure/periods.controller';
 import { BudgetTemplatesController } from './infrastructure/budget-templates.controller';
 import { GetBudgetTemplatesUseCase } from './application/get-budget-templates.use-case';

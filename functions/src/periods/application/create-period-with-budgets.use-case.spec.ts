@@ -2,7 +2,7 @@ import { CreatePeriodWithBudgetsUseCase } from './create-period-with-budgets.use
 import { PeriodRepository } from '../domain/period.repository.interface';
 import { RecurringTransactionRepository } from '../../recurring/domain/recurring-transaction.repository.interface';
 import { RecurringTransaction } from '../../recurring/domain/recurring-transaction.entity';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { Logger } from '@nestjs/common';
 import { Period } from '../domain/period.entity';
 import {

@@ -16,7 +16,7 @@ import { TransferWriteAccessService } from './application/transfer-write-access.
 import { RecurringAttachmentService } from './application/recurring-attachment.service';
 import { RecurringModule } from '../recurring/recurring.module';
 import { TransactionsController } from './infrastructure/transactions.controller';
-import { AccountReferencesModule } from '../shared/account-references.module';
+import { AccountReferencesModule } from '../account-references/account-references.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { AccountsModule } from '../accounts/accounts.module';
 import { PeriodsModule } from '../periods/periods.module';

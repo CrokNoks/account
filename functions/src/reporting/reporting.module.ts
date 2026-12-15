@@ -24,7 +24,7 @@ import { GetPeriodProjectionUseCase } from './application/get-period-projection.
 import { SimulatePeriodForecastUseCase } from './application/simulate-period-forecast.use-case';
 import { SimulateWhatIfCurveUseCase } from './application/simulate-what-if-curve.use-case';
 import { SimulateWhatIfNextPeriodUseCase } from './application/simulate-what-if-next-period.use-case';
-import { AccountReferencesModule } from '../shared/account-references.module';
+import { AccountReferencesModule } from '../account-references/account-references.module';
 import { IgnoredAnomalyRepository } from './domain/ignored-anomaly.repository.interface';
 import { SupabaseIgnoredAnomalyRepository } from './infrastructure/supabase-ignored-anomaly.repository';
 import { SupabaseModule } from '../supabase/supabase.module';

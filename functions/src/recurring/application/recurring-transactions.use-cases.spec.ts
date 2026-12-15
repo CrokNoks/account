@@ -1,5 +1,5 @@
 import { NotFoundError } from '../../shared/domain/errors';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { DomainValidationError } from '../../shared/domain/errors';
 import { CreateRecurringTransactionUseCase } from './create-recurring-transaction.use-case';
 import { DeleteRecurringTransactionUseCase } from './delete-recurring-transaction.use-case';

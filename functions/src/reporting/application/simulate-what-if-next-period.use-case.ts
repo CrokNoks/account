@@ -5,7 +5,7 @@ import { TransactionRepository } from '../../transactions/domain/transaction.rep
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { proposedAmountForPeriod } from '../../budgets/domain/proposed-amount';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   DomainValidationError,
   NotFoundError,

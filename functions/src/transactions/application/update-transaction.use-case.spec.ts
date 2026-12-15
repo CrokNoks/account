@@ -4,7 +4,7 @@ import { UpdateTransferUseCase } from './update-transfer.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { Transaction } from '../domain/transaction.entity';
 import { ApplyPeriodSwitchService } from '../../periods/application/apply-period-switch.service';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   DomainValidationError,
   ForbiddenError,

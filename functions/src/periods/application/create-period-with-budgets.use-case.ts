@@ -5,7 +5,7 @@ import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
 import { RecurringTransactionRepository } from '../../recurring/domain/recurring-transaction.repository.interface';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 import { recurringOccurrences } from '../../shared/domain/recurring-day';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { toDateOnly } from '../../shared/domain/date-only';
 import { dueDateMetadata } from '../../shared/domain/recurring-due-date';
 

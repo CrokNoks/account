@@ -16,7 +16,7 @@ import {
   ApiProperty,
   ApiResponse,
 } from '@nestjs/swagger';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 import { SupabaseAuthGuard } from '../../auth/supabase-auth.guard';
 import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';

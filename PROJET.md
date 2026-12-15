@@ -7,13 +7,13 @@ Tout ce qui est propre à ce projet (stack, commandes, environnement, déploieme
 - **Back** (`functions/`) : NestJS 11 + TypeScript, déployé en Firebase Functions (`europe-west1`). Pas d'ORM.
   - Un module par domaine (`functions/src/{domaine}/`) : `domain/` (règles pures), `application/` (cas d'usage `*.use-case.ts`), `infrastructure/` (controller, DTO `class-validator`, dépôt `supabase-*.repository.ts`). Tests `*.spec.ts` à côté.
   - **Carte des contextes** (règles vérifiées par `npm run deps:check`, config `functions/.dependency-cruiser.cjs`, specs comprises) :
-    - Modules métier : accounts, budgets, categories, notifications, periods, recurring, reporting, smart-rules, tags, transactions. Couches : `domain/` → `application/` → `infrastructure/`.
+    - Modules métier : accounts, account-references (validation catégories/étiquettes d'un compte, utilisée par plusieurs modules), budgets, categories, notifications, periods, recurring, reporting, smart-rules, tags, transactions. Couches : `domain/` → `application/` → `infrastructure/`.
     - `domain/` n'importe que des `domain/` (le sien, `shared/domain/`, celui d'un autre module : noyau partagé accepté). Jamais application, infrastructure ni composition.
     - `application/` n'importe jamais `infrastructure/` ; l'`application/` d'un autre module reste permise.
     - Un module n'importe pas l'`infrastructure/` d'un autre module.
-    - `shared/` : noyau commun (domain, application, infrastructure transverses), n'importe aucun module métier. `auth/` et `supabase/` : infrastructure transverse, importables par tous.
+    - `shared/` : noyau commun (domain, infrastructure transverses), n'importe aucun module métier. `auth/` et `supabase/` : infrastructure transverse, importables par tous.
     - Composition (`*.module.ts`, `app.module.ts`, `main.ts`, `app.controller.ts`) : peut tout importer.
-    - Écarts connus : exceptions nommées (fichier → fichier) dans la config, « à supprimer au cycle 2 ». Jamais d'exception par dossier ; une nouvelle violation fait échouer la commande.
+    - Aucune exception : toute violation fait échouer la commande. Ce qui sert à plusieurs modules (fenêtre de période, DTO `BudgetInitDto`, payloads SQL, décorateurs) vit dans `shared/`.
   - Accès aux données par supabase-js (PostgREST) dans les dépôts. Une valeur utilisateur n'est jamais concaténée dans un filtre PostgREST (`.or()`, `imatch`) sans échappement (`transactions/infrastructure/search-filter.ts`).
   - Plusieurs écritures liées = une fonction SQL appelée par `.rpc()` (une seule transaction base), dans une migration.
   - Colonnes en snake_case en base (`account_id`), camelCase dans l'API (`accountId`) ; le mapping est dans le dépôt. Montants en centimes (`BIGINT`), renvoyés en texte par l'API.

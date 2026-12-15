@@ -3,7 +3,7 @@ import { TransactionRepository } from '../domain/transaction.repository.interfac
 import { Transaction } from '../domain/transaction.entity';
 import { isLeavingPending, resolvePending } from '../domain/pending-rule';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   ApplyPeriodSwitchService,
   PeriodSwitchInfo,

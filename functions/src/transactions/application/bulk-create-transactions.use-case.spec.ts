@@ -2,7 +2,7 @@ import { BulkCreateTransactionsUseCase } from './bulk-create-transactions.use-ca
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { MatchSmartRulesUseCase } from '../../smart-rules/application/match-smart-rules.use-case';
 import { ApplyPeriodSwitchService } from '../../periods/application/apply-period-switch.service';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { Logger } from '@nestjs/common';
 import { DomainValidationError } from '../../shared/domain/errors';
 

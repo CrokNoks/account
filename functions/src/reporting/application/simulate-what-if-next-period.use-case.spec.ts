@@ -5,7 +5,7 @@ import { PeriodRepository } from '../../periods/domain/period.repository.interfa
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { Account } from '../../accounts/domain/account.entity';
 import { Period } from '../../periods/domain/period.entity';
 import {

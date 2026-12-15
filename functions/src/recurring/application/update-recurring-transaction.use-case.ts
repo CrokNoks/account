@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { RecurringTransactionRepository } from '../domain/recurring-transaction.repository.interface';
 import { RecurringTransaction } from '../domain/recurring-transaction.entity';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import { ensureBelongsToAccount } from '../../shared/domain/account-ownership';
 
 @Injectable()

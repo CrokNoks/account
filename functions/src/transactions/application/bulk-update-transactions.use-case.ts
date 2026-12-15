@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotFoundError } from '../../shared/domain/errors';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { isLeavingPending, resolvePending } from '../domain/pending-rule';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   ApplyPeriodSwitchService,
   PeriodSwitchInfo,

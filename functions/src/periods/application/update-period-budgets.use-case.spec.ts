@@ -1,7 +1,7 @@
 import { UpdatePeriodBudgetsUseCase } from './update-period-budgets.use-case';
 import { BudgetRepository } from '../../budgets/domain/budget.repository.interface';
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
-import { AccountReferencesService } from '../../shared/application/account-references.service';
+import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
   BudgetsChangedError,
   DomainValidationError,
