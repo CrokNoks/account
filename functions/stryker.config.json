@@ -9,5 +9,13 @@
   ],
   "testRunner": "jest",
   "testRunner_comment": "Take a look at https://stryker-mutator.io/docs/stryker-js/jest-runner for information about the jest plugin.",
-  "coverageAnalysis": "perTest"
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.spec.ts",
+    "!src/**/*.controller.ts",
+    "!src/main.ts",
+    "!src/app.controller.ts",
+    "!src/**/*.module.ts"
+  ]
 }
