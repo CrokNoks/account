@@ -46,9 +46,10 @@ function normalize(line: string): string {
 }
 
 // Liste française (accentuée), comparée sans accents.
-const STOP_WORDS: ReadonlySet<string> = new Set(
-  FRENCH_STOP_WORDS.map(normalize),
-);
+let stopWords: ReadonlySet<string> | null = null;
+function getStopWords(): ReadonlySet<string> {
+  return (stopWords ??= new Set(FRENCH_STOP_WORDS.map(normalize)));
+}
 
 /**
  * Référence / code à retirer : uniquement des chiffres, ou au moins 4
@@ -86,7 +87,7 @@ export function extractWords(description: string): string[] {
         (w) =>
           w.length >= 2 &&
           !NOISE_WORDS.has(w) &&
-          !STOP_WORDS.has(w) &&
+          !getStopWords().has(w) &&
           !isReference(w),
       );
 

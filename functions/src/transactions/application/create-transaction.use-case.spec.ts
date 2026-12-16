@@ -273,22 +273,8 @@ describe('CreateTransactionUseCase', () => {
 
   describe('rattachement à une récurrente', () => {
     const ACC = 'acc-1';
-    const RENT = new RecurringTransaction({
-      id: 'rec-1',
-      accountId: ACC,
-      categoryId: 'cat-1',
-      description: 'Loyer',
-      amount: BigInt(-80000),
-      dayOfMonth: 5,
-      createdAt: new Date('2026-01-01'),
-      updatedAt: new Date('2026-01-01'),
-    });
-    const active = Period.create({
-      accountId: ACC,
-      startDate: new Date('2026-11-25'),
-      endDate: new Date('2026-12-24'),
-      isActive: true,
-    });
+    let RENT: RecurringTransaction;
+    let active: Period;
     const pendingRent = (over: Record<string, unknown> = {}) =>
       new Transaction({
         ...Transaction.create({
@@ -325,6 +311,22 @@ describe('CreateTransactionUseCase', () => {
     });
 
     beforeEach(() => {
+      RENT = new RecurringTransaction({
+        id: 'rec-1',
+        accountId: ACC,
+        categoryId: 'cat-1',
+        description: 'Loyer',
+        amount: BigInt(-80000),
+        dayOfMonth: 5,
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-01'),
+      });
+      active = Period.create({
+        accountId: ACC,
+        startDate: new Date('2026-11-25'),
+        endDate: new Date('2026-12-24'),
+        isActive: true,
+      });
       recurrings.findById.mockResolvedValue(RENT);
       periods.findAllByAccount.mockResolvedValue([active]);
     });

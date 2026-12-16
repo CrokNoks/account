@@ -7,11 +7,12 @@ import {
 import { BudgetInstance } from '../domain/budget-instance.entity';
 import { SupabaseBudgetRepository } from './supabase-budget.repository';
 
-const instance = BudgetInstance.create({
-  periodId: 'per-1',
-  categoryId: 'cat-1',
-  amountAllocated: BigInt(100),
-});
+const makeInstance = () =>
+  BudgetInstance.create({
+    periodId: 'per-1',
+    categoryId: 'cat-1',
+    amountAllocated: BigInt(100),
+  });
 const duplicate = {
   code: '23505',
   message:
@@ -28,13 +29,15 @@ const repoWith = (error: { code?: string; message: string } | null) => {
 
 describe('SupabaseBudgetRepository unique violation', () => {
   it('save turns 23505 into a ConflictError', async () => {
-    await expect(repoWith(duplicate).save(instance)).rejects.toBeInstanceOf(
-      ConflictError,
-    );
+    await expect(
+      repoWith(duplicate).save(makeInstance()),
+    ).rejects.toBeInstanceOf(ConflictError);
   });
 
   it('keeps any other database error as is', async () => {
-    const result = repoWith({ code: '42P01', message: 'boom' }).save(instance);
+    const result = repoWith({ code: '42P01', message: 'boom' }).save(
+      makeInstance(),
+    );
     await expect(result).rejects.not.toBeInstanceOf(ConflictError);
     await expect(result).rejects.toThrow('boom');
   });
@@ -56,6 +59,7 @@ describe('SupabaseBudgetRepository.replaceForPeriod', () => {
   it('calls replace_period_budgets once with the period and the new budgets', async () => {
     const { repository, rpc, from } = rpcRepo(null);
 
+    const instance = makeInstance();
     await repository.replaceForPeriod('per-1', [instance]);
 
     expect(rpc).toHaveBeenCalledTimes(1);
@@ -123,6 +127,7 @@ describe('SupabaseBudgetRepository.replaceForPeriod', () => {
 
   it('a duplicated category stays a ConflictError without code', async () => {
     const { repository } = rpcRepo(duplicate);
+    const instance = makeInstance();
 
     const error = await repository
       .replaceForPeriod('per-1', [instance, instance], [])
@@ -135,6 +140,7 @@ describe('SupabaseBudgetRepository.replaceForPeriod', () => {
 
   it('turns 23505 into a ConflictError', async () => {
     const { repository } = rpcRepo(duplicate);
+    const instance = makeInstance();
 
     await expect(
       repository.replaceForPeriod('per-1', [instance, instance]),

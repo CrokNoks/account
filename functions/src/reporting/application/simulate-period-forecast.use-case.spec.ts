@@ -57,12 +57,7 @@ const body = (categoryId: string, amount: number) => ({
 });
 
 describe('SimulatePeriodForecastUseCase', () => {
-  const period = Period.create({
-    id: 'per-1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-31'),
-  });
+  let period: Period;
 
   let accounts: { findById: jest.Mock };
   let periods: { findById: jest.Mock };
@@ -82,6 +77,12 @@ describe('SimulatePeriodForecastUseCase', () => {
   let stats: GetPeriodStatsUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'per-1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-31'),
+    });
     accounts = {
       findById: jest.fn().mockResolvedValue(
         new Account({

@@ -12,17 +12,18 @@ describe('Recurring transactions use cases', () => {
   let repository: jest.Mocked<RecurringTransactionRepository>;
   let refs: jest.Mocked<AccountReferencesService>;
 
-  const existing = RecurringTransaction.create({
-    id: 'rec-1',
-    accountId: 'acc-1',
-    categoryId: 'cat-1',
-    description: 'Loyer',
-    amount: BigInt(-85000),
-    dayOfMonth: 5,
-    createdAt: new Date('2026-01-01'),
-  });
+  let existing: RecurringTransaction;
 
   beforeEach(() => {
+    existing = RecurringTransaction.create({
+      id: 'rec-1',
+      accountId: 'acc-1',
+      categoryId: 'cat-1',
+      description: 'Loyer',
+      amount: BigInt(-85000),
+      dayOfMonth: 5,
+      createdAt: new Date('2026-01-01'),
+    });
     repository = {
       findAllByAccount: jest.fn(),
       findById: jest.fn().mockResolvedValue(existing),
@@ -104,12 +105,12 @@ describe('Recurring transactions use cases', () => {
     });
 
     it.each([
-      ['another account', existing],
-      ['nobody', null],
+      ['another account', () => existing],
+      ['nobody', () => null],
     ])(
       'throws NotFoundError without deleting when it belongs to %s',
       async (_, found) => {
-        repository.findById.mockResolvedValue(found);
+        repository.findById.mockResolvedValue(found());
 
         await expect(
           useCase().execute('acc-other', 'rec-1'),

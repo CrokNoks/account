@@ -60,19 +60,8 @@ const body = (categoryId: string, amount: number) => ({
  */
 describe('SimulateWhatIfCurveUseCase', () => {
   const today = new Date('2026-03-02');
-  const current = Period.create({
-    id: 'per-1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-05'),
-  });
-  const previous = Period.create({
-    id: 'per-0',
-    accountId: 'acc-1',
-    startDate: new Date('2026-02-22'),
-    endDate: new Date('2026-02-26'),
-    isActive: false,
-  });
+  let current: Period;
+  let previous: Period;
 
   let currentTx: Transaction[];
   let previousTx: Transaction[];
@@ -97,6 +86,19 @@ describe('SimulateWhatIfCurveUseCase', () => {
     line?.points.map((p) => p.balance);
 
   beforeEach(() => {
+    current = Period.create({
+      id: 'per-1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-05'),
+    });
+    previous = Period.create({
+      id: 'per-0',
+      accountId: 'acc-1',
+      startDate: new Date('2026-02-22'),
+      endDate: new Date('2026-02-26'),
+      isActive: false,
+    });
     currentTx = [
       tx('2026-03-01', 200000, 'I'),
       tx('2026-03-02', -30000, 'A'),

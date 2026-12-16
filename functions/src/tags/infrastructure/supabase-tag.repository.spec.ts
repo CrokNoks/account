@@ -3,11 +3,12 @@ import { ConflictError, ForbiddenError } from '../../shared/domain/errors';
 import { Tag } from '../domain/tag.entity';
 import { SupabaseTagRepository } from './supabase-tag.repository';
 
-const tag = Tag.create({
-  accountId: 'acc-1',
-  name: 'Vacances',
-  color: '#ff0000',
-});
+const makeTag = () =>
+  Tag.create({
+    accountId: 'acc-1',
+    name: 'Vacances',
+    color: '#ff0000',
+  });
 
 const repoWith = (error: { code?: string; message: string } | null) => {
   const upsert = jest.fn().mockResolvedValue({ error });
@@ -23,7 +24,7 @@ const repoWith = (error: { code?: string; message: string } | null) => {
 describe('SupabaseTagRepository.save', () => {
   it('saves a tag', async () => {
     const { repository, supabase } = repoWith(null);
-    await expect(repository.save(tag)).resolves.toBeUndefined();
+    await expect(repository.save(makeTag())).resolves.toBeUndefined();
     expect(supabase.from).toHaveBeenCalledWith('tags');
   });
 
@@ -33,7 +34,7 @@ describe('SupabaseTagRepository.save', () => {
       message:
         'duplicate key value violates unique constraint "tags_account_id_name_key"',
     });
-    const result = repository.save(tag);
+    const result = repository.save(makeTag());
     await expect(result).rejects.toBeInstanceOf(ConflictError);
     await expect(result).rejects.toThrow('A tag with this name already exists');
   });
@@ -43,12 +44,14 @@ describe('SupabaseTagRepository.save', () => {
       code: '42501',
       message: 'new row violates row-level security policy for table "tags"',
     });
-    await expect(repository.save(tag)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(repository.save(makeTag())).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
   });
 
   it('keeps any other database error as is', async () => {
     const { repository } = repoWith({ code: '42P01', message: 'boom' });
-    const result = repository.save(tag);
+    const result = repository.save(makeTag());
     await expect(result).rejects.not.toBeInstanceOf(ConflictError);
     await expect(result).rejects.toThrow('boom');
   });

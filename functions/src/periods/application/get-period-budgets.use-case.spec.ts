@@ -6,25 +6,27 @@ import { PeriodRepository } from '../domain/period.repository.interface';
 import { GetPeriodBudgetsUseCase } from './get-period-budgets.use-case';
 
 describe('GetPeriodBudgetsUseCase', () => {
-  const period = Period.create({
-    id: 'p1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-01-01'),
-    endDate: null,
-    isActive: true,
-  });
-  const budgets = [
-    BudgetInstance.create({
-      periodId: 'p1',
-      categoryId: 'cat-1',
-      amountAllocated: BigInt(-100),
-    }),
-  ];
+  let period: Period;
+  let budgets: BudgetInstance[];
   let periods: { findById: jest.Mock };
   let repo: { findAllByPeriod: jest.Mock };
   let useCase: GetPeriodBudgetsUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'p1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-01-01'),
+      endDate: null,
+      isActive: true,
+    });
+    budgets = [
+      BudgetInstance.create({
+        periodId: 'p1',
+        categoryId: 'cat-1',
+        amountAllocated: BigInt(-100),
+      }),
+    ];
     periods = { findById: jest.fn().mockResolvedValue(period) };
     repo = { findAllByPeriod: jest.fn().mockResolvedValue(budgets) };
     useCase = new GetPeriodBudgetsUseCase(

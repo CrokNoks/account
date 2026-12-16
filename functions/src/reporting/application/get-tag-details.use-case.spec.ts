@@ -31,13 +31,7 @@ const tx = (
   });
 
 describe('GetTagDetailsUseCase', () => {
-  const period = Period.create({
-    id: 'per-1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-31'),
-    isActive: false,
-  });
+  let period: Period;
 
   let transactions: { findAllByAccountUnpaginated: jest.Mock };
   let tags: { findById: jest.Mock };
@@ -46,6 +40,13 @@ describe('GetTagDetailsUseCase', () => {
   let useCase: GetTagDetailsUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'per-1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-31'),
+      isActive: false,
+    });
     tags = {
       findById: jest.fn().mockResolvedValue(
         Tag.create({
@@ -159,24 +160,29 @@ describe('GetTagDetailsUseCase', () => {
   });
 
   describe('active period (CA5)', () => {
-    const active = Period.create({
-      id: 'per-1',
-      accountId: 'acc-1',
-      startDate: new Date('2026-03-01'),
-      endDate: new Date('2026-03-31'),
-      isActive: true,
-    });
-    const paie = Transaction.create({
-      id: 'next-paie',
-      accountId: 'acc-1',
-      categoryId: 'paie',
-      date: new Date('2026-04-01'),
-      description: 'paie',
-      amount: BigInt(250000),
-      reconciled: false,
-      pending: true,
-      tagIds: ['vacances'],
-      metadata: { recurringId: 'rec-1' },
+    let active: Period;
+    let paie: Transaction;
+
+    beforeEach(() => {
+      active = Period.create({
+        id: 'per-1',
+        accountId: 'acc-1',
+        startDate: new Date('2026-03-01'),
+        endDate: new Date('2026-03-31'),
+        isActive: true,
+      });
+      paie = Transaction.create({
+        id: 'next-paie',
+        accountId: 'acc-1',
+        categoryId: 'paie',
+        date: new Date('2026-04-01'),
+        description: 'paie',
+        amount: BigInt(250000),
+        reconciled: false,
+        pending: true,
+        tagIds: ['vacances'],
+        metadata: { recurringId: 'rec-1' },
+      });
     });
 
     it('loads without upper bound and counts tagged transactions dated after the end, except the next paie', async () => {

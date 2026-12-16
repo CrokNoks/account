@@ -58,20 +58,21 @@ describe('UpdatePeriodBudgetsUseCase', () => {
   });
 
   it.each([
-    ['unknown', null],
+    ['unknown', () => null],
     [
       'of another account',
-      Period.create({
-        id: 'per-1',
-        accountId: 'acc-2',
-        startDate: new Date('2026-01-01'),
-        endDate: null,
-      }),
+      () =>
+        Period.create({
+          id: 'per-1',
+          accountId: 'acc-2',
+          startDate: new Date('2026-01-01'),
+          endDate: null,
+        }),
     ],
   ])(
     'answers 404 for a period %s, before reading categories and without writing',
     async (_label, found) => {
-      periods.findById.mockResolvedValue(found);
+      periods.findById.mockResolvedValue(found());
 
       await expect(
         useCase.execute({

@@ -39,11 +39,14 @@ describe('UpdatePeriodUseCase', () => {
   let useCase: UpdatePeriodUseCase;
 
   // p1 (ancienne, fermée) < p2 (dernière, fermée) < p3 (active, la plus récente)
-  const p1 = period('p1', '2026-01-01', '2026-01-31', false);
-  const p2 = period('p2', '2026-02-01', '2026-02-28', false);
-  const p3 = period('p3', '2026-03-01', null, true);
+  let p1: Period;
+  let p2: Period;
+  let p3: Period;
 
   beforeEach(() => {
+    p1 = period('p1', '2026-01-01', '2026-01-31', false);
+    p2 = period('p2', '2026-02-01', '2026-02-28', false);
+    p3 = period('p3', '2026-03-01', null, true);
     repo = {
       findById: jest.fn().mockResolvedValue(p3),
       findAllByAccount: jest.fn().mockResolvedValue([p3, p2, p1]),

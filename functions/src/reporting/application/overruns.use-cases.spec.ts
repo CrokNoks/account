@@ -59,17 +59,11 @@ const budget = (periodId: string, categoryId: string, amount: number) =>
   });
 
 describe('Overruns use cases', () => {
-  const p1 = period('p1', '2026-01-01', '2026-01-31');
-  const p2 = period('p2', '2026-02-01', '2026-02-28');
-  const p3 = period('p3', '2026-03-01', '2026-03-31');
-  const active = period('p4', '2026-04-01', '2026-04-30', true);
-  const foreign = Period.create({
-    id: 'px',
-    accountId: 'autre',
-    startDate: new Date('2026-01-01'),
-    endDate: new Date('2026-01-31'),
-    isActive: false,
-  });
+  let p1: Period;
+  let p2: Period;
+  let p3: Period;
+  let active: Period;
+  let foreign: Period;
 
   let periods: { findById: jest.Mock; findAllByAccount: jest.Mock };
   let transactions: { findAllByAccountUnpaginated: jest.Mock };
@@ -82,6 +76,17 @@ describe('Overruns use cases', () => {
   let logSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    p1 = period('p1', '2026-01-01', '2026-01-31');
+    p2 = period('p2', '2026-02-01', '2026-02-28');
+    p3 = period('p3', '2026-03-01', '2026-03-31');
+    active = period('p4', '2026-04-01', '2026-04-30', true);
+    foreign = Period.create({
+      id: 'px',
+      accountId: 'autre',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2026-01-31'),
+      isActive: false,
+    });
     logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     allTx = [];
     allBudgets = [];
@@ -329,26 +334,9 @@ describe('Overruns use cases', () => {
   });
 
   describe("équivalence avec l'ancien calcul (une lecture par période)", () => {
-    const cats = [
-      category('salaire', CategoryType.INCOME),
-      category('courses', CategoryType.EXPENSE),
-      category('livret', CategoryType.SAVINGS),
-      category('loisirs', CategoryType.EXPENSE), // sans budget
-    ];
-    const open = Period.create({
-      id: 'po',
-      accountId: 'acc-1',
-      startDate: new Date('2026-02-20'),
-      endDate: null,
-      isActive: false,
-    });
-    const set = [
-      period('a', '2026-01-01', '2026-01-31'),
-      period('b', '2026-01-31', '2026-02-10'), // partage le 31/01 avec a
-      period('c', '2026-03-01', '2026-03-31'), // trou du 11 au 28/02
-      open, // fermée sans fin, avant d'autres périodes
-      period('e', '2026-04-01', '2026-04-30'),
-    ];
+    let cats: Category[];
+    let open: Period;
+    let set: Period[];
 
     // Copie de l'ancien chargement (une lecture budgets + transactions par période).
     async function oldLoad(p: Period) {
@@ -368,6 +356,26 @@ describe('Overruns use cases', () => {
     const closedSet = () => set.filter((p) => !p.isActive);
 
     beforeEach(() => {
+      cats = [
+        category('salaire', CategoryType.INCOME),
+        category('courses', CategoryType.EXPENSE),
+        category('livret', CategoryType.SAVINGS),
+        category('loisirs', CategoryType.EXPENSE), // sans budget
+      ];
+      open = Period.create({
+        id: 'po',
+        accountId: 'acc-1',
+        startDate: new Date('2026-02-20'),
+        endDate: null,
+        isActive: false,
+      });
+      set = [
+        period('a', '2026-01-01', '2026-01-31'),
+        period('b', '2026-01-31', '2026-02-10'), // partage le 31/01 avec a
+        period('c', '2026-03-01', '2026-03-31'), // trou du 11 au 28/02
+        open, // fermée sans fin, avant d'autres périodes
+        period('e', '2026-04-01', '2026-04-30'),
+      ];
       periods.findAllByAccount.mockResolvedValue(set);
       periods.findById.mockImplementation((id: string) =>
         Promise.resolve(set.find((p) => p.id === id) ?? null),

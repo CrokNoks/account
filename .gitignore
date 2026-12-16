@@ -38,3 +38,7 @@ frontend/test-results
 .firebase/**
 frontend/playwright-report
 frontend/blob-report
+
+# Stryker (tests de mutation)
+functions/reports/
+functions/.stryker-tmp/

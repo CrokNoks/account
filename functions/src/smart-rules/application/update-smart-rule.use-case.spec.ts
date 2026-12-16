@@ -86,12 +86,12 @@ describe('UpdateSmartRuleUseCase', () => {
   });
 
   it.each([
-    ['unknown', null],
-    ['of another account', makeRule('acc-2')],
+    ['unknown', () => null],
+    ['of another account', () => makeRule('acc-2')],
   ])(
     'answers 404 for a rule %s before checking references, nothing written',
     async (_l, found) => {
-      repo.findById.mockResolvedValue(found);
+      repo.findById.mockResolvedValue(found());
       refs.ensureReferences.mockRejectedValue(
         new DomainValidationError('refused'),
       );

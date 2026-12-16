@@ -7,7 +7,7 @@
  */
 
 const MAX_CENTS = BigInt(Number.MAX_SAFE_INTEGER);
-const MIN_CENTS = -MAX_CENTS;
+const MIN_CENTS = BigInt(-Number.MAX_SAFE_INTEGER);
 
 /** Entier décimal signé (`-0` accepté, lu comme 0), dans ±(2^53 − 1). */
 export function isCentsString(value: unknown): value is string {

@@ -43,9 +43,9 @@ const tx = (
   });
 
 describe('GetPeriodProjectionUseCase', () => {
-  const nov = period('nov', '2026-11-01', '2026-11-30', true);
-  const oct = period('oct', '2026-10-01', '2026-10-31');
-  const sep = period('sep', '2026-09-01', '2026-09-30');
+  let nov: Period;
+  let oct: Period;
+  let sep: Period;
   const today = new Date('2026-11-05');
 
   let list: Period[];
@@ -62,6 +62,9 @@ describe('GetPeriodProjectionUseCase', () => {
   let logSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    nov = period('nov', '2026-11-01', '2026-11-30', true);
+    oct = period('oct', '2026-10-01', '2026-10-31');
+    sep = period('sep', '2026-09-01', '2026-09-30');
     list = [nov, oct, sep];
     txByStart = {
       '2026-11-01': [

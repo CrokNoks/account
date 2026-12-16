@@ -9,15 +9,16 @@ import { Tag } from '../domain/tag.entity';
 describe('Tags use cases', () => {
   let repository: jest.Mocked<TagRepository>;
 
-  const existing = Tag.create({
-    id: 'tag-1',
-    accountId: 'acc-1',
-    name: 'Vacances',
-    color: '#111111',
-    createdAt: new Date('2026-01-01'),
-  });
+  let existing: Tag;
 
   beforeEach(() => {
+    existing = Tag.create({
+      id: 'tag-1',
+      accountId: 'acc-1',
+      name: 'Vacances',
+      color: '#111111',
+      createdAt: new Date('2026-01-01'),
+    });
     repository = {
       findAllByAccount: jest.fn(),
       findById: jest.fn().mockResolvedValue(existing),
@@ -80,10 +81,10 @@ describe('Tags use cases', () => {
     });
 
     it.each([
-      ['a tag of another account', existing],
-      ['an unknown tag', null],
+      ['a tag of another account', () => existing],
+      ['an unknown tag', () => null],
     ])('throws NotFoundError without deleting for %s', async (_, found) => {
-      repository.findById.mockResolvedValue(found);
+      repository.findById.mockResolvedValue(found());
 
       await expect(
         new DeleteTagUseCase(repository).execute('acc-other', 'tag-1'),

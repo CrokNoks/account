@@ -51,12 +51,7 @@ const starts = (
 });
 
 describe('GetPeriodStatsUseCase', () => {
-  const period = Period.create({
-    id: 'per-1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-31'),
-  });
+  let period: Period;
 
   let accounts: { findById: jest.Mock };
   let periods: { findById: jest.Mock };
@@ -69,6 +64,12 @@ describe('GetPeriodStatsUseCase', () => {
   let useCase: GetPeriodStatsUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'per-1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-31'),
+    });
     accounts = {
       findById: jest.fn().mockResolvedValue(
         new Account({
@@ -394,7 +395,7 @@ describe('GetPeriodStatsUseCase', () => {
     const cases: [
       string,
       () => Transaction[],
-      Parameters<typeof setup>[1],
+      (() => BudgetInstance[]) | undefined,
       Parameters<typeof setup>[2],
       Record<string, string | number>,
       string,
@@ -416,7 +417,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'revenu prévu 250000',
         base,
-        [b('D', 30000), b('I', 250000)],
+        () => [b('D', 30000), b('I', 250000)],
         undefined,
         { expectedIncome: '50000' },
         '320000',
@@ -424,7 +425,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'réel au-dessus du budget D',
         base,
-        [b('D', 20000), b('I', 200000)],
+        () => [b('D', 20000), b('I', 200000)],
         undefined,
         { budgetRemaining: '0' },
         '277000',
@@ -472,7 +473,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'dépenses nettes positives',
         () => [tx(5000, 'D', { reconciled: true })],
-        [b('D', 3000)],
+        () => [b('D', 3000)],
         undefined,
         { realBankBalance: '105000', budgetRemaining: '-3000' },
         '102000',
@@ -480,7 +481,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'remboursement net sans budget',
         () => [tx(10000, 'D', { reconciled: true })],
-        [],
+        () => [],
         undefined,
         { realBankBalance: '110000', budgetRemaining: '0' },
         '110000',
@@ -488,7 +489,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'remboursement net avec budget',
         () => [tx(10000, 'D', { reconciled: true })],
-        [b('D', 50000)],
+        () => [b('D', 50000)],
         undefined,
         { realBankBalance: '110000', budgetRemaining: '-50000' },
         '60000',
@@ -496,7 +497,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'prévu négatif, aucune transaction',
         () => [],
-        [b('D', 50000)],
+        () => [b('D', 50000)],
         undefined,
         { budgetRemaining: '-50000', cardTotal: '0', billsTotal: '0' },
         '50000',
@@ -504,7 +505,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'période vide sans budget',
         () => [],
-        [],
+        () => [],
         undefined,
         { budgetRemaining: '0', expectedIncome: '0', cardTotal: '0' },
         '100000',
@@ -512,7 +513,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'virement catégorisé en revenus',
         () => [tx(10000, 'T', { reconciled: true })],
-        [],
+        () => [],
         undefined,
         { expectedIncome: '0' },
         '110000',
@@ -520,7 +521,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'revenu net négatif',
         () => [tx(-2000, 'I', { reconciled: true })],
-        [],
+        () => [],
         undefined,
         // Miroir de l'option B : sans budget le négatif se déduit (retenu = réel), rien n'est attendu.
         { expectedIncome: '0' },
@@ -529,7 +530,7 @@ describe('GetPeriodStatsUseCase', () => {
       [
         'budget D stocké en négatif',
         base,
-        [b('D', -30000), b('I', 200000)],
+        () => [b('D', -30000), b('I', 200000)],
         undefined,
         { budgetRemaining: '-7000' },
         '270000',
@@ -539,7 +540,7 @@ describe('GetPeriodStatsUseCase', () => {
     it.each(cases)(
       '%s',
       async (_n, txs, budgetList, cats, expected, forecast) => {
-        setup(txs(), budgetList, cats);
+        setup(txs(), budgetList?.(), cats);
 
         const stats = await useCase.execute('acc-1', 'per-1');
 

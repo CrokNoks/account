@@ -39,11 +39,14 @@ const INT = `\\d{1,3}(?:${SPACE}\\d{3})+(?!\\d)|\\d+`;
 const UNIT = '(?:euros?(?![\\p{L}\\d])|eur(?![\\p{L}\\d])|€)';
 const START = '(?<![\\p{L}\\d])';
 // « 23 euros 40 » : un seul candidat. Sinon « 23,40 », « 23 € », « 1 200 ».
-const AMOUNT = new RegExp(
-  `${START}(?:(${INT})\\s*${UNIT}\\s+(\\d{2})(?![\\p{L}\\d]|[.,]\\d)` +
-    `|(${INT})(?:[.,](\\d+))?(?:\\s*${UNIT}|(?![\\p{L}\\d])))`,
-  'gu',
-);
+let amountRegexCache: RegExp | null = null;
+function amountRegex(): RegExp {
+  return (amountRegexCache ??= new RegExp(
+    `${START}(?:(${INT})\\s*${UNIT}\\s+(\\d{2})(?![\\p{L}\\d]|[.,]\\d)` +
+      `|(${INT})(?:[.,](\\d+))?(?:\\s*${UNIT}|(?![\\p{L}\\d])))`,
+    'gu',
+  ));
+}
 
 function normalize(word: string): string {
   return word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -123,7 +126,7 @@ export function parseSpokenExpense(
   if (phrase.trim() === '')
     return { status: 'refused', reason: 'empty_phrase' };
 
-  const matches = [...phrase.matchAll(AMOUNT)];
+  const matches = [...phrase.matchAll(amountRegex())];
   if (matches.length === 0) return { status: 'refused', reason: 'no_amount' };
   if (matches.length > 1)
     return { status: 'refused', reason: 'multiple_amounts' };

@@ -55,20 +55,8 @@ const tx = (
   });
 
 describe('GetEvolutionUseCase', () => {
-  const march = Period.create({
-    id: 'mars',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-31'),
-    isActive: false,
-  });
-  const april = Period.create({
-    id: 'avril',
-    accountId: 'acc-1',
-    startDate: new Date('2026-04-01'),
-    endDate: null,
-    isActive: true,
-  });
+  let march: Period;
+  let april: Period;
 
   let accounts: { findById: jest.Mock };
   let periods: { findAllByAccount: jest.Mock };
@@ -77,6 +65,20 @@ describe('GetEvolutionUseCase', () => {
   let useCase: GetEvolutionUseCase;
 
   beforeEach(() => {
+    march = Period.create({
+      id: 'mars',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-31'),
+      isActive: false,
+    });
+    april = Period.create({
+      id: 'avril',
+      accountId: 'acc-1',
+      startDate: new Date('2026-04-01'),
+      endDate: null,
+      isActive: true,
+    });
     accounts = {
       findById: jest.fn().mockResolvedValue(
         new Account({
@@ -197,19 +199,24 @@ describe('GetEvolutionUseCase : fenêtre de période (factures réservées)', ()
       } as unknown as CategoryRepository,
     ).execute('acc-1', onlyClosed);
 
-  const oct = Period.create({
-    id: 'oct',
-    accountId: 'acc-1',
-    startDate: new Date('2026-10-01'),
-    endDate: new Date('2026-10-31'),
-    isActive: false,
-  });
-  const nov = Period.create({
-    id: 'nov',
-    accountId: 'acc-1',
-    startDate: new Date('2026-11-01'),
-    endDate: new Date('2026-11-30'),
-    isActive: true,
+  let oct: Period;
+  let nov: Period;
+
+  beforeEach(() => {
+    oct = Period.create({
+      id: 'oct',
+      accountId: 'acc-1',
+      startDate: new Date('2026-10-01'),
+      endDate: new Date('2026-10-31'),
+      isActive: false,
+    });
+    nov = Period.create({
+      id: 'nov',
+      accountId: 'acc-1',
+      startDate: new Date('2026-11-01'),
+      endDate: new Date('2026-11-30'),
+      isActive: true,
+    });
   });
 
   it('active period: counts what is dated after the end, expense or income (CA2)', async () => {
@@ -291,19 +298,24 @@ describe('GetEvolutionUseCase : départs séparés et revenu tardif (CA8)', () =
       } as unknown as CategoryRepository,
     ).execute('acc-1');
 
-  const p1 = Period.create({
-    id: 'p1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-02-01'),
-    endDate: new Date('2026-02-28'),
-    isActive: false,
-  });
-  const p2 = Period.create({
-    id: 'p2',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: new Date('2026-03-31'),
-    isActive: true,
+  let p1: Period;
+  let p2: Period;
+
+  beforeEach(() => {
+    p1 = Period.create({
+      id: 'p1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-02-01'),
+      endDate: new Date('2026-02-28'),
+      isActive: false,
+    });
+    p2 = Period.create({
+      id: 'p2',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: new Date('2026-03-31'),
+      isActive: true,
+    });
   });
 
   // Exemple A (centimes) : avant P2 : salaire +2000 pointé, loyer -800 pointé, CB -60, facture -90 pending.

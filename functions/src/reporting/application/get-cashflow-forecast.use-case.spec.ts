@@ -252,11 +252,11 @@ describe('GetCashflowForecastUseCase', () => {
     });
 
     it.each([
-      ['another amount', [paid('Internet', -2999)]],
-      ['another label', [paid('Edf', -3000)]],
-      ['another day', [paid('Internet', -3000, '2026-04-27')]],
+      ['another amount', () => [paid('Internet', -2999)]],
+      ['another label', () => [paid('Edf', -3000)]],
+      ['another day', () => [paid('Internet', -3000, '2026-04-27')]],
     ])('counts it with %s', async (_n, txs) => {
-      transactions.findAllByAccountUnpaginated.mockResolvedValue(txs);
+      transactions.findAllByAccountUnpaginated.mockResolvedValue(txs());
 
       const r = await useCase.execute('acc-1', 5);
 

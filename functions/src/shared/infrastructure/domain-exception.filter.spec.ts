@@ -91,15 +91,24 @@ describe('DomainExceptionFilter (integration)', () => {
     });
     await app.init();
   });
-  afterAll(() => app.close());
+  afterAll(async () => {
+    if (app) {
+      const server = app.getHttpServer() as {
+        closeAllConnections?: () => void;
+      };
+      server.closeAllConnections?.();
+      await app.close();
+    }
+  });
 
   it('translates domain errors', () =>
     request(app.getHttpServer())
       .get('/t/domain')
+      .timeout(500)
       .expect(404, { statusCode: 404, message: 'gone', error: 'Not Found' }));
 
   it('leaves Nest HttpException untouched', () =>
-    request(app.getHttpServer()).get('/t/http').expect(400, {
+    request(app.getHttpServer()).get('/t/http').timeout(500).expect(400, {
       statusCode: 400,
       message: 'already http',
       error: 'Bad Request',
@@ -108,5 +117,6 @@ describe('DomainExceptionFilter (integration)', () => {
   it('keeps technical errors as 500 without leaking the message', () =>
     request(app.getHttpServer())
       .get('/t/technical')
+      .timeout(500)
       .expect(500, { statusCode: 500, message: 'Internal server error' }));
 });

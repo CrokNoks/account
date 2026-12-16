@@ -12,30 +12,35 @@ describe('GetTransactionsByAccountUseCase', () => {
   let periods: { findById: jest.Mock };
   let categories: { findAllByAccount: jest.Mock };
 
-  const mockTransactions = [
-    Transaction.create({
-      accountId: 'acc-1',
-      categoryId: 'cat-1',
-      date: new Date(),
-      description: 'T1',
-      amount: BigInt(-1000),
-      reconciled: false,
-      pending: false,
-      metadata: {},
-    }),
-  ];
-
-  const mockPaginatedResult = {
-    data: mockTransactions,
-    meta: {
-      total: 1,
-      page: 1,
-      limit: 1000,
-      totalPages: 1,
-    },
+  let mockTransactions: Transaction[];
+  let mockPaginatedResult: {
+    data: Transaction[];
+    meta: { total: number; page: number; limit: number; totalPages: number };
   };
 
   beforeEach(async () => {
+    mockTransactions = [
+      Transaction.create({
+        accountId: 'acc-1',
+        categoryId: 'cat-1',
+        date: new Date(),
+        description: 'T1',
+        amount: BigInt(-1000),
+        reconciled: false,
+        pending: false,
+        metadata: {},
+      }),
+    ];
+
+    mockPaginatedResult = {
+      data: mockTransactions,
+      meta: {
+        total: 1,
+        page: 1,
+        limit: 1000,
+        totalPages: 1,
+      },
+    };
     periods = { findById: jest.fn() };
     categories = { findAllByAccount: jest.fn().mockResolvedValue([]) };
     const module: TestingModule = await Test.createTestingModule({

@@ -13,32 +13,35 @@ describe('GetCalendarDataUseCase', () => {
   const year = 2026;
   const month = 3; // March
 
-  const mockActualTransactions = [
-    Transaction.create({
-      id: 'tx-1',
-      accountId,
-      categoryId: 'cat-1',
-      date: new Date('2026-03-15'), // March 15
-      description: 'Groceries',
-      amount: BigInt(-5000),
-      reconciled: true,
-      pending: false,
-      metadata: {},
-    }),
-  ];
-
-  const mockRecurringTransactions = [
-    RecurringTransaction.create({
-      id: 'rec-1',
-      accountId,
-      categoryId: 'cat-2',
-      description: 'Internet',
-      amount: BigInt(-3000),
-      dayOfMonth: 20,
-    }),
-  ];
+  let mockActualTransactions: Transaction[];
+  let mockRecurringTransactions: RecurringTransaction[];
 
   beforeEach(async () => {
+    mockActualTransactions = [
+      Transaction.create({
+        id: 'tx-1',
+        accountId,
+        categoryId: 'cat-1',
+        date: new Date('2026-03-15'), // March 15
+        description: 'Groceries',
+        amount: BigInt(-5000),
+        reconciled: true,
+        pending: false,
+        metadata: {},
+      }),
+    ];
+
+    mockRecurringTransactions = [
+      RecurringTransaction.create({
+        id: 'rec-1',
+        accountId,
+        categoryId: 'cat-2',
+        description: 'Internet',
+        amount: BigInt(-3000),
+        dayOfMonth: 20,
+      }),
+    ];
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         GetCalendarDataUseCase,
@@ -226,13 +229,16 @@ describe('GetCalendarDataUseCase', () => {
   });
 
   describe('échéance d’origine', () => {
-    const paie = RecurringTransaction.create({
-      id: 'r-paie',
-      accountId,
-      categoryId: 'c-salaire',
-      description: 'Salaire',
-      amount: BigInt(200000),
-      dayOfMonth: 28,
+    let paie: RecurringTransaction;
+    beforeEach(() => {
+      paie = RecurringTransaction.create({
+        id: 'r-paie',
+        accountId,
+        categoryId: 'c-salaire',
+        description: 'Salaire',
+        amount: BigInt(200000),
+        dayOfMonth: 28,
+      });
     });
     const loyer = (id = 'r-loyer', dayOfMonth = 30) =>
       RecurringTransaction.create({

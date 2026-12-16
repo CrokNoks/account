@@ -40,12 +40,7 @@ const budget = (categoryId: string, amount: number) =>
   });
 
 describe('GetBudgetBreakdownUseCase', () => {
-  const period = Period.create({
-    id: 'per-1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-03-01'),
-    endDate: null,
-  });
+  let period: Period;
 
   let periods: { findById: jest.Mock };
   let transactions: { findAllByAccountUnpaginated: jest.Mock };
@@ -54,6 +49,12 @@ describe('GetBudgetBreakdownUseCase', () => {
   let useCase: GetBudgetBreakdownUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'per-1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-03-01'),
+      endDate: null,
+    });
     periods = { findById: jest.fn().mockResolvedValue(period) };
     categories = {
       findAllByAccount: jest

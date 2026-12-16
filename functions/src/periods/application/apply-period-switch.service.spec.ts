@@ -57,14 +57,16 @@ describe('ApplyPeriodSwitchService', () => {
       pending: false,
       ...extra,
     });
-  const salaryRecurring = RecurringTransaction.create({
-    id: 'rec-salary',
-    accountId: ACC,
-    categoryId: SALARY,
-    description: 'Paie',
-    amount: 200000n,
-    dayOfMonth: 28,
-  });
+  let salaryRecurring: RecurringTransaction;
+  const makeSalaryRecurring = () =>
+    RecurringTransaction.create({
+      id: 'rec-salary',
+      accountId: ACC,
+      categoryId: SALARY,
+      description: 'Paie',
+      amount: 200000n,
+      dayOfMonth: 28,
+    });
 
   const lastWrite = () =>
     periods.applyPeriodSwitches.mock.calls[0] as [
@@ -80,6 +82,7 @@ describe('ApplyPeriodSwitchService', () => {
   const generatedWrite = () => lastWrite()[4];
 
   beforeEach(() => {
+    salaryRecurring = makeSalaryRecurring();
     // 1er déc. 2026 (fuseau métier)
     jest.useFakeTimers({ now: new Date('2026-12-01T10:00:00Z') });
     categories = {
@@ -856,14 +859,15 @@ describe('ApplyPeriodSwitchService', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
       });
-    const secondSalary = RecurringTransaction.create({
-      id: 'rec-second',
-      accountId: ACC,
-      categoryId: SALARY,
-      description: 'Prime',
-      amount: 150000n,
-      dayOfMonth: 2,
-    });
+    const secondSalary = () =>
+      RecurringTransaction.create({
+        id: 'rec-second',
+        accountId: ACC,
+        categoryId: SALARY,
+        description: 'Prime',
+        amount: 150000n,
+        dayOfMonth: 2,
+      });
     const meta = (t: Transaction) =>
       t.metadata as { recurringId?: string; dueDate?: string };
     const skippedReasons = () =>
@@ -875,7 +879,7 @@ describe('ApplyPeriodSwitchService', () => {
     it('CA5/CA7 : paies 28 et 2, déclencheuse liée à la paie 28 : fin 27/12, paie du 2 injectée avec son échéance, prochaine paie avec la sienne', async () => {
       recurring.findAllByAccount.mockResolvedValue([
         salaryRecurring,
-        secondSalary,
+        secondSalary(),
       ]);
 
       await service.process({

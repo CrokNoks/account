@@ -9,37 +9,39 @@ import { Transaction } from '../../transactions/domain/transaction.entity';
 import { Period } from '../domain/period.entity';
 import { SupabasePeriodRepository } from './supabase-period.repository';
 
-const period = Period.create({
-  accountId: 'acc-1',
-  startDate: new Date('2026-03-01'),
-  endDate: new Date('2026-03-31'),
-});
-const budget = BudgetInstance.create({
-  periodId: period.id,
-  categoryId: 'cat-1',
-  amountAllocated: BigInt(-1000),
-});
-const transaction = Transaction.create({
-  accountId: 'acc-1',
-  categoryId: 'cat-1',
-  date: new Date('2026-03-05'),
-  description: 'Loyer',
-  amount: BigInt(-50000),
-  reconciled: false,
-  pending: true,
-  metadata: { source: 'recurring' },
-});
-
-const generatedTransaction = Transaction.create({
-  accountId: 'acc-1',
-  categoryId: 'cat-1',
-  date: new Date('2026-12-05'),
-  description: 'Loyer généré',
-  amount: BigInt(-50000),
-  reconciled: false,
-  pending: true,
-  metadata: { source: 'recurring' },
-});
+const makeFixtures = () => {
+  const period = Period.create({
+    accountId: 'acc-1',
+    startDate: new Date('2026-03-01'),
+    endDate: new Date('2026-03-31'),
+  });
+  const budget = BudgetInstance.create({
+    periodId: period.id,
+    categoryId: 'cat-1',
+    amountAllocated: BigInt(-1000),
+  });
+  const transaction = Transaction.create({
+    accountId: 'acc-1',
+    categoryId: 'cat-1',
+    date: new Date('2026-03-05'),
+    description: 'Loyer',
+    amount: BigInt(-50000),
+    reconciled: false,
+    pending: true,
+    metadata: { source: 'recurring' },
+  });
+  const generatedTransaction = Transaction.create({
+    accountId: 'acc-1',
+    categoryId: 'cat-1',
+    date: new Date('2026-12-05'),
+    description: 'Loyer généré',
+    amount: BigInt(-50000),
+    reconciled: false,
+    pending: true,
+    metadata: { source: 'recurring' },
+  });
+  return { period, budget, transaction, generatedTransaction };
+};
 
 type Params = {
   p_period: Record<string, unknown>;
@@ -60,6 +62,14 @@ const repoWith = (error: { code?: string; message: string } | null) => {
 };
 
 describe('SupabasePeriodRepository.createWithBudgets', () => {
+  let period: Period;
+  let budget: BudgetInstance;
+  let transaction: Transaction;
+
+  beforeEach(() => {
+    ({ period, budget, transaction } = makeFixtures());
+  });
+
   it('calls create_period_with_budgets once with the period, budgets and transactions', async () => {
     const { repository, rpc, from } = repoWith(null);
 
@@ -220,19 +230,34 @@ describe('SupabasePeriodRepository.findById', () => {
 });
 
 describe('SupabasePeriodRepository.applyPeriodSwitches', () => {
-  const opened = Period.create({
-    id: 'p-new',
-    accountId: 'acc-1',
-    startDate: new Date('2026-11-28'),
-    endDate: new Date('2026-12-27'),
-  });
-  const sw = {
-    closedId: 'p-old',
-    closeEnd: new Date('2026-11-27'),
-    closedPrevEnd: new Date('2026-12-05') as Date | null,
-    opened,
-    budgets: [budget],
+  let budget: BudgetInstance;
+  let transaction: Transaction;
+  let generatedTransaction: Transaction;
+  let opened: Period;
+  let sw: {
+    closedId: string;
+    closeEnd: Date;
+    closedPrevEnd: Date | null;
+    opened: Period;
+    budgets: BudgetInstance[];
   };
+
+  beforeEach(() => {
+    ({ budget, transaction, generatedTransaction } = makeFixtures());
+    opened = Period.create({
+      id: 'p-new',
+      accountId: 'acc-1',
+      startDate: new Date('2026-11-28'),
+      endDate: new Date('2026-12-27'),
+    });
+    sw = {
+      closedId: 'p-old',
+      closeEnd: new Date('2026-11-27'),
+      closedPrevEnd: new Date('2026-12-05'),
+      opened,
+      budgets: [budget],
+    };
+  });
   const repoReturning = (
     data: unknown,
     error: { code?: string; message: string } | null = null,

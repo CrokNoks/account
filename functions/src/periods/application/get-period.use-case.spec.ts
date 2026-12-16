@@ -4,17 +4,18 @@ import { PeriodRepository } from '../domain/period.repository.interface';
 import { GetPeriodUseCase } from './get-period.use-case';
 
 describe('GetPeriodUseCase', () => {
-  const period = Period.create({
-    id: 'p1',
-    accountId: 'acc-1',
-    startDate: new Date('2026-01-01'),
-    endDate: null,
-    isActive: true,
-  });
+  let period: Period;
   let repo: { findById: jest.Mock };
   let useCase: GetPeriodUseCase;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'p1',
+      accountId: 'acc-1',
+      startDate: new Date('2026-01-01'),
+      endDate: null,
+      isActive: true,
+    });
     repo = { findById: jest.fn().mockResolvedValue(period) };
     useCase = new GetPeriodUseCase(repo as unknown as PeriodRepository);
   });

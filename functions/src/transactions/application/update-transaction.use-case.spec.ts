@@ -351,12 +351,7 @@ describe('UpdateTransactionUseCase', () => {
         updatedAt: new Date('2026-01-01'),
         ...over,
       });
-    const active = Period.create({
-      accountId: ACCOUNT,
-      startDate: new Date('2026-11-25'),
-      endDate: new Date('2026-12-24'),
-      isActive: true,
-    });
+    let active: Period;
     const pendingOf = (recurringId: string, dueDate: string) =>
       makeTransaction({
         id: `pending-${recurringId}-${dueDate}`,
@@ -369,6 +364,12 @@ describe('UpdateTransactionUseCase', () => {
       (mock.mock.calls as unknown[][])[0][0] as Transaction;
 
     beforeEach(() => {
+      active = Period.create({
+        accountId: ACCOUNT,
+        startDate: new Date('2026-11-25'),
+        endDate: new Date('2026-12-24'),
+        isActive: true,
+      });
       existing = makeTransaction({
         id: 'tx-1',
         pending: false,

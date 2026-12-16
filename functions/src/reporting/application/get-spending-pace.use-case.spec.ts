@@ -47,11 +47,11 @@ const tx = (amount: number, categoryId: string | null, date: string) =>
   });
 
 describe('GetSpendingPaceUseCase', () => {
-  const nov = period('nov', '2026-11-01', '2026-11-30', true);
-  const oct = period('oct', '2026-10-01', '2026-10-31');
-  const sep = period('sep', '2026-09-01', '2026-09-30');
-  const aug = period('aug', '2026-08-01', '2026-08-31');
-  const dec = period('dec', '2026-12-01', '2026-12-31', true);
+  let nov: Period;
+  let oct: Period;
+  let sep: Period;
+  let aug: Period;
+  let dec: Period;
   const today = new Date('2026-11-10');
 
   let periodsList: Period[];
@@ -64,6 +64,11 @@ describe('GetSpendingPaceUseCase', () => {
   let logSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    nov = period('nov', '2026-11-01', '2026-11-30', true);
+    oct = period('oct', '2026-10-01', '2026-10-31');
+    sep = period('sep', '2026-09-01', '2026-09-30');
+    aug = period('aug', '2026-08-01', '2026-08-31');
+    dec = period('dec', '2026-12-01', '2026-12-31', true);
     periodsList = [nov, oct, sep, aug, dec];
     txByStart = {};
     accounts = {

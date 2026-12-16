@@ -7,5 +7,6 @@ import { ValidateIf } from 'class-validator';
  * pour un champ obligatoire en base (500 ou `null` écrit) ; à garder
  * seulement là où `null` veut dire « aucun » (catégorie, notes…).
  */
+// Stryker disable next-line ArrowFunction: Decorator factory runs at DTO class definition time (module load)
 export const IsOptionalNotNull = (): PropertyDecorator =>
   ValidateIf((_object, value) => value !== undefined);

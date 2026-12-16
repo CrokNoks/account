@@ -6,23 +6,24 @@ import { Category, CategoryType } from '../domain/category.entity';
 describe('GetCategoriesUseCase', () => {
   let useCase: GetCategoriesUseCase;
   let repository: CategoryRepository;
-
-  const mockCategories = [
-    Category.create({
-      name: 'Food',
-      color: '#e74c3c',
-      type: CategoryType.EXPENSE,
-      accountId: 'acc-1',
-    }),
-    Category.create({
-      name: 'Salary',
-      color: '#2ecc71',
-      type: CategoryType.INCOME,
-      accountId: 'acc-1',
-    }),
-  ];
+  let mockCategories: Category[];
 
   beforeEach(async () => {
+    mockCategories = [
+      Category.create({
+        name: 'Food',
+        color: '#e74c3c',
+        type: CategoryType.EXPENSE,
+        accountId: 'acc-1',
+      }),
+      Category.create({
+        name: 'Salary',
+        color: '#2ecc71',
+        type: CategoryType.INCOME,
+        accountId: 'acc-1',
+      }),
+    ];
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         GetCategoriesUseCase,

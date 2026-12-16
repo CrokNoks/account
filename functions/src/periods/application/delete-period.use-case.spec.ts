@@ -6,13 +6,6 @@ import { DeletePeriodUseCase } from './delete-period.use-case';
 
 describe('DeletePeriodUseCase', () => {
   const ACC = 'acc-1';
-  const period = Period.create({
-    id: 'p-new',
-    accountId: ACC,
-    startDate: new Date('2026-11-25'),
-    endDate: new Date('2026-12-24'),
-    isActive: true,
-  });
   const result = {
     removedPending: 4,
     keptTransactions: 5,
@@ -20,6 +13,7 @@ describe('DeletePeriodUseCase', () => {
     origin: 'trigger' as const,
   };
 
+  let period: Period;
   let repo: {
     findById: jest.Mock;
     delete: jest.Mock;
@@ -29,6 +23,13 @@ describe('DeletePeriodUseCase', () => {
   let log: jest.SpyInstance;
 
   beforeEach(() => {
+    period = Period.create({
+      id: 'p-new',
+      accountId: ACC,
+      startDate: new Date('2026-11-25'),
+      endDate: new Date('2026-12-24'),
+      isActive: true,
+    });
     repo = {
       findById: jest.fn().mockResolvedValue(period),
       delete: jest.fn().mockResolvedValue(result),

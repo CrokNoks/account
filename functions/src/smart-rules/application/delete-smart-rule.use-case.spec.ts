@@ -4,18 +4,19 @@ import { SmartRuleRepository } from '../domain/smart-rule.repository.interface';
 import { DeleteSmartRuleUseCase } from './delete-smart-rule.use-case';
 
 describe('DeleteSmartRuleUseCase', () => {
-  const rule = SmartRule.create({
-    id: 'rule-1',
-    accountId: 'acc-1',
-    pattern: 'carrefour',
-    categoryId: null,
-    tagIds: [],
-    priority: 0,
-  });
+  let rule: SmartRule;
   let repo: { findById: jest.Mock; delete: jest.Mock };
   let useCase: DeleteSmartRuleUseCase;
 
   beforeEach(() => {
+    rule = SmartRule.create({
+      id: 'rule-1',
+      accountId: 'acc-1',
+      pattern: 'carrefour',
+      categoryId: null,
+      tagIds: [],
+      priority: 0,
+    });
     repo = {
       findById: jest.fn().mockResolvedValue(rule),
       delete: jest.fn().mockResolvedValue(undefined),
