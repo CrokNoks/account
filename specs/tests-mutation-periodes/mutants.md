@@ -1,0 +1,140 @@
+# Mutants survivants / non couverts (run 2026-12-17, 74fd88c)
+
+## src/periods/domain/period-switch.ts
+
+- L158 Survived ConditionalExpression → `false`
+- L158 Survived EqualityOperator → `n <= 0n`
+- L171 NoCoverage StringLiteral → `"Stryker was here!"`
+- L174 Survived ConditionalExpression → `true`
+- L175 Survived EqualityOperator → `key[0] <= bestKey[0]`
+- L176 Survived LogicalOperator → `key[0] === bestKey[0] || key[1] < bestKey[1] || key[1] === bestKey[1] `
+- L176 Survived ConditionalExpression → `true`
+- L177 Survived ConditionalExpression → `true`
+- L177 Survived EqualityOperator → `key[1] <= bestKey[1]`
+- L177 Survived LogicalOperator → `key[1] === bestKey[1] || key[2] < bestKey[2]`
+- L177 Survived ConditionalExpression → `true`
+- L177 Survived ConditionalExpression → `true`
+- L177 Survived EqualityOperator → `key[2] <= bestKey[2]`
+- L196 Survived ConditionalExpression → `true`
+- L198 Survived ConditionalExpression → `true`
+- L211 Survived ConditionalExpression → `false`
+- L211 Survived EqualityOperator → `gap <= best.gap`
+- L212 Survived ConditionalExpression → `true`
+- L212 Survived LogicalOperator → `gap === best.gap || salary.id < best.salary.id`
+- L212 Survived ConditionalExpression → `true`
+- L212 Survived EqualityOperator → `salary.id <= best.salary.id`
+- L237 Survived ArrayDeclaration → `["Stryker was here"]`
+- L240 Survived BlockStatement → `{}`
+- L241 Survived AssignmentOperator → `cache[n] &&= input.newId()`
+- L242 Survived UpdateOperator → `n--`
+- L250 NoCoverage BooleanLiteral → `true`
+- L250 Survived ArrowFunction → `() => undefined`
+- L256 Survived ArrowFunction → `() => undefined`
+- L259 Survived MethodExpression → `lines.filter(l => !l.pending)`
+- L262 NoCoverage ConditionalExpression → `true`
+- L262 NoCoverage ConditionalExpression → `false`
+- L262 NoCoverage EqualityOperator → `a.id <= b.id`
+- L262 NoCoverage EqualityOperator → `a.id >= b.id`
+- L262 NoCoverage UnaryOperator → `+1`
+- L262 Survived ArrowFunction → `() => undefined`
+- L262 Survived ConditionalExpression → `true`
+- L262 Survived LogicalOperator → `a.date.getTime() - b.date.getTime() && (a.id < b.id ? -1 : 1)`
+- L262 Survived ConditionalExpression → `false`
+- L262 Survived ArithmeticOperator → `a.date.getTime() + b.date.getTime()`
+- L269 Survived ConditionalExpression → `true`
+- L270 Survived ConditionalExpression → `true`
+- L271 Survived ConditionalExpression → `true`
+- L271 Survived EqualityOperator → `e.date > activeStart`
+- L280 Survived ArrayDeclaration → `["Stryker was here"]`
+- L284 Survived ConditionalExpression → `true`
+- L284 Survived LogicalOperator → `!removed.has(c.id) || c.date <= firstCloseEnd || c.categoryId === inpu`
+- L285 Survived ConditionalExpression → `true`
+- L285 Survived EqualityOperator → `c.date < firstCloseEnd`
+- L286 Survived LogicalOperator → `c.categoryId === input.triggerCategoryId || c.date <= addDaysDateOnly(`
+- L286 Survived ConditionalExpression → `true`
+- L287 Survived EqualityOperator → `c.date < addDaysDateOnly(line.date, EQUIVALENT_DAYS)`
+- L287 Survived ConditionalExpression → `true`
+- L296 Survived ConditionalExpression → `true`
+- L296 Survived LogicalOperator → `e.pending || !lineIds.has(e.id)`
+- L298 Survived BooleanLiteral → `removed.has(e.id)`
+- L299 Survived ConditionalExpression → `true`
+- L299 Survived EqualityOperator → `e.date > activeStart`
+- L300 Survived EqualityOperator → `e.date < firstCloseEnd`
+- L300 Survived ConditionalExpression → `true`
+- L313 Survived CallExpression → `;`
+- L319 Survived MethodExpression → `[...removed]`
+- L328 Survived ConditionalExpression → `true`
+- L328 Survived EqualityOperator → `r.amount >= 0n`
+- L353 Survived ConditionalExpression → `true`
+- L361 NoCoverage StringLiteral → `""`
+- L372 Survived MethodExpression → `known`
+- L372 Survived ConditionalExpression → `true`
+- L386 Survived EqualityOperator → `first <= next.date`
+- L386 Survived ConditionalExpression → `false`
+- L397 Survived ArrayDeclaration → `["Stryker was here"]`
+- L406 Survived ConditionalExpression → `true`
+- L406 Survived EqualityOperator → `daysBetween(newStart, date) <= SWITCH_THRESHOLD_DAYS`
+- L410 Survived ConditionalExpression → `true`
+- L415 Survived ConditionalExpression → `true`
+- L433 Survived ArrowFunction → `() => undefined`
+- L433 Survived MethodExpression → `injected`
+- L433 Survived ArithmeticOperator → `a.date.getTime() + b.date.getTime()`
+- L441 Survived ConditionalExpression → `true`
+- L443 Survived EqualityOperator → `daysBetween(newStart, e.date) > SWITCH_THRESHOLD_DAYS`
+- L458 Survived ArithmeticOperator → `switches.length + 1`
+- L459 Survived ConditionalExpression → `false`
+- L459 Survived ConditionalExpression → `true`
+- L459 Survived EqualityOperator → `previous.opened.id !== simulated.id`
+- L459 Survived BlockStatement → `{}`
+- L476 Survived CallExpression → `;`
+- L493 Survived ObjectLiteral → `{}`
+- L494 Survived StringLiteral → ````
+- L498 Survived BooleanLiteral → `false`
+
+## src/reporting/domain/period-projection.ts
+
+- L119 Survived ConditionalExpression → `false`
+- L130 Survived ConditionalExpression → `false`
+- L133 Survived ConditionalExpression → `true`
+- L135 Survived EqualityOperator → `k < lastDay`
+- L144 Survived EqualityOperator → `lastDay >= n`
+- L154 Survived ConditionalExpression → `true`
+- L157 Survived LogicalOperator → `x.pending && x.date > today`
+- L157 Survived ConditionalExpression → `false`
+- L171 Survived ArrowFunction → `() => undefined`
+- L173 Survived StringLiteral → ````
+- L173 Survived LogicalOperator → `x.id && `tx-${i}``
+- L176 Survived LogicalOperator → `x.description && ''`
+- L176 Survived StringLiteral → `"Stryker was here!"`
+- L188 Survived UnaryOperator → `+EQUIVALENT_DAYS`
+- L198 Survived MethodExpression → `previous.transactions`
+- L198 Survived ConditionalExpression → `true`
+- L198 Survived EqualityOperator → `x.date < previous.end`
+- L207 Survived ConditionalExpression → `true`
+- L220 Survived UnaryOperator → `+EQUIVALENT_DAYS`
+- L237 Survived ConditionalExpression → `false`
+- L237 Survived LogicalOperator → `(day <= n || day > lastDay) && o.date <= today`
+- L237 Survived ConditionalExpression → `false`
+- L237 Survived ConditionalExpression → `false`
+- L237 Survived LogicalOperator → `day <= n && day > lastDay`
+- L237 Survived EqualityOperator → `day < n`
+- L237 Survived ConditionalExpression → `false`
+- L237 Survived EqualityOperator → `day >= lastDay`
+- L237 Survived ConditionalExpression → `false`
+- L237 Survived EqualityOperator → `o.date < today`
+- L241 Survived ConditionalExpression → `true`
+- L243 Survived BooleanLiteral → `false`
+- L248 Survived ConditionalExpression → `true`
+- L251 Survived ConditionalExpression → `true`
+- L251 Survived EqualityOperator → `j >= n`
+- L266 Survived ConditionalExpression → `true`
+- L273 Survived ConditionalExpression → `true`
+- L273 Survived EqualityOperator → `a.amount !== b.amount`
+- L273 Survived ConditionalExpression → `false`
+- L274 NoCoverage LogicalOperator → `a.categoryId && ''`
+- L274 NoCoverage StringLiteral → `"Stryker was here!"`
+- L274 NoCoverage LogicalOperator → `b.categoryId && ''`
+- L274 NoCoverage StringLiteral → `"Stryker was here!"`
+- L275 Survived ConditionalExpression → `true`
+- L275 Survived EqualityOperator → `a.amount <= b.amount`
+
