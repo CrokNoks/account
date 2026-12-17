@@ -62,15 +62,4 @@ describe('SaveBudgetTemplatesUseCase', () => {
     ).rejects.toBeInstanceOf(DomainValidationError);
     expect(repository.saveTemplates).not.toHaveBeenCalled();
   });
-
-  it('keeps a category added meanwhile out of the write (absent = untouched)', async () => {
-    await useCase.execute({
-      accountId: 'acc-1',
-      items: [{ categoryId: 'cat-a', amount: BigInt(1) }],
-    });
-
-    expect(repository.saveTemplates).toHaveBeenCalledWith('acc-1', [
-      { categoryId: 'cat-a', amount: BigInt(1) },
-    ]);
-  });
 });

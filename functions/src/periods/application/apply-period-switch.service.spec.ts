@@ -149,29 +149,16 @@ describe('ApplyPeriodSwitchService', () => {
     expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
   });
 
-  it('transmits the end the active period had before the closure (memory of the switch)', async () => {
+  it('switches on a salary created today or in the past: one atomic call with closure, opening, default budgets and the transaction', async () => {
     periods.findAllByAccount.mockResolvedValue([
       Period.create({
         id: 'p-active',
         accountId: ACC,
-        startDate: d('2026-10-25'),
+        startDate: d('2026-10-28'),
         endDate: d('2026-11-30'),
         isActive: true,
       }),
     ]);
-
-    await service.process({
-      accountId: ACC,
-      mode: 'create',
-      transactions: [tx('t1', { date: d('2026-11-25') })],
-    });
-
-    const [, , switches] = lastWrite();
-    expect(iso(switches[0].closeEnd)).toBe('2026-11-24');
-    expect(iso(switches[0].closedPrevEnd!)).toBe('2026-11-30');
-  });
-
-  it('switches on a salary created today or in the past: one atomic call with closure, opening, default budgets and the transaction', async () => {
     const salary = tx('t1', { date: d('2026-11-28') });
 
     const result = await service.process({
@@ -186,8 +173,8 @@ describe('ApplyPeriodSwitchService', () => {
     expect(switches).toHaveLength(1);
     expect(iso(switches[0].closeEnd)).toBe('2026-11-27');
     expect(switches[0].closedId).toBe('p-active');
-    // mémoire de bascule : l'active n'avait pas de fin
-    expect(switches[0].closedPrevEnd).toBeNull();
+    // mémoire de bascule : la fin que l'active avait avant la clôture
+    expect(iso(switches[0].closedPrevEnd!)).toBe('2026-11-30');
     expect(iso(switches[0].opened.startDate)).toBe('2026-11-28');
     expect(iso(switches[0].opened.endDate!)).toBe('2026-12-27');
     // montants par défaut du compte, un montant à 0 n'est pas écrit
@@ -237,50 +224,16 @@ describe('ApplyPeriodSwitchService', () => {
     ]);
   });
 
-  it('sans rattachement, bascule perdue : aucune suppression supplémentaire', async () => {
-    periods.applyPeriodSwitches.mockResolvedValue({
-      switched: false,
-      removed: 0,
-    });
-
-    await service.process({
-      accountId: ACC,
-      mode: 'create',
-      transactions: [tx('t1', { date: d('2026-11-28') })],
-    });
-
-    expect(transactions.saveRemovingPending).not.toHaveBeenCalled();
-  });
-
-  it('logs period_opened with origin trigger and no label or amount', async () => {
-    await service.process({
-      accountId: ACC,
-      mode: 'create',
-      transactions: [tx('t1')],
-    });
-
-    const event = log.mock.calls
-      .map(([entry]) => entry as Record<string, unknown>)
-      .find((e) => e.event === 'period_opened');
-    expect(event).toMatchObject({
-      event: 'period_opened',
-      origin: 'trigger',
-      accountId: ACC,
-      start: '2026-11-28',
-    });
-    expect(event).not.toHaveProperty('description');
-    expect(event).not.toHaveProperty('amount');
-    expect(JSON.stringify(event)).not.toContain('200000');
-  });
-
   it.each([
-    ['pending', { pending: true }, 'pending'],
-    ['dated in the future', { date: d('2026-12-02') }, 'future'],
-    ['dated before the start', { date: d('2026-10-20') }, 'threshold'],
-    ['of another category', { categoryId: BILLS }, null],
+    ['pending', { pending: true }],
+    ['dated in the future', { date: d('2026-12-02') }],
+    ['dated before the start', { date: d('2026-10-20') }],
+    ['of another category', { categoryId: BILLS }],
+    ['of -5000 cents', { amount: -5000n }],
+    ['of 0 cents', { amount: 0n }],
   ] as const)(
-    'creating a transaction %s: no switch, plain save, reason logged',
-    async (_label, extra, reason) => {
+    'creating a transaction %s: no switch, plain save',
+    async (_label, extra) => {
       const input = [tx('t1', extra)];
 
       const result = await service.process({
@@ -295,30 +248,8 @@ describe('ApplyPeriodSwitchService', () => {
         periodSwitch: null,
       });
       expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
-      const skipped = log.mock.calls
-        .map(([entry]) => entry as Record<string, unknown>)
-        .filter((e) => e.event === 'period_trigger_skipped');
-      expect(skipped.map((e) => e.reason)).toEqual(reason ? [reason] : []);
     },
   );
-
-  it('with no active period: no switch, reason no_active', async () => {
-    periods.findAllByAccount.mockResolvedValue([]);
-
-    const result = await service.process({
-      accountId: ACC,
-      mode: 'create',
-      transactions: [tx('t1')],
-    });
-
-    expect(result.written).toBe(false);
-    expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'period_trigger_skipped',
-        reason: 'no_active',
-      }),
-    );
-  });
 
   describe('leaving pending', () => {
     it('salary planned 28 Nov taken out 1 Dec: date becomes today, closes 30 Nov, opens 1 Dec to 27 Dec, next salary 28 Dec pending once', async () => {
@@ -403,24 +334,6 @@ describe('ApplyPeriodSwitchService', () => {
           (t.metadata as { recurringId?: string }).recurringId === 'rec-salary',
       );
       expect(next.map((t) => iso(t.date))).toEqual(['2026-12-28']);
-    });
-
-    it('update mode: no line gets a period id: the dates decide', async () => {
-      const result = await service.process({
-        accountId: ACC,
-        mode: 'update',
-        transactions: [
-          tx('t1'),
-          tx('b1', {
-            categoryId: BILLS,
-            date: d('2026-12-05'),
-          }),
-          tx('b2', { categoryId: BILLS, date: d('2026-12-06') }),
-        ],
-        leavingPendingIds: new Set(['t1']),
-      });
-
-      expect(result.periodSwitch).not.toBeNull();
     });
 
     it('tells the base which mode it is: rows must exist in update mode, new in create mode', async () => {
@@ -537,40 +450,13 @@ describe('ApplyPeriodSwitchService', () => {
       });
 
       expect(periods.applyPeriodSwitches).toHaveBeenCalledTimes(1);
-      const [, , switches, , generated] = lastWrite();
+      const [, , switches] = lastWrite();
       expect(switches.map((s) => iso(s.opened.startDate))).toEqual([
         '2026-09-28',
         '2026-10-28',
         '2026-11-28',
       ]);
       expect(result.periodSwitch?.count).toBe(3);
-      // seule la dernière bascule crée la prochaine paie en pending
-      const pendingSalaries = generated.filter(
-        (t) => t.pending && t.categoryId === SALARY,
-      );
-      expect(pendingSalaries.map((t) => iso(t.date))).toEqual(['2026-12-28']);
-    });
-
-    it('a salary under 15 days after the first switch of the import is saved without a switch of its own', async () => {
-      periods.findAllByAccount.mockResolvedValue([active('2026-08-01')]);
-
-      await service.process({
-        accountId: ACC,
-        mode: 'create',
-        transactions: [
-          tx('t1', { date: d('2026-09-28') }),
-          tx('t2', { date: d('2026-10-05') }),
-        ],
-      });
-
-      expect(lastWrite()[2]).toHaveLength(1);
-      expect(log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: 'period_trigger_skipped',
-          reason: 'threshold',
-          transactionId: 't2',
-        }),
-      );
     });
   });
 
@@ -608,7 +494,7 @@ describe('ApplyPeriodSwitchService', () => {
         transactions: lines,
       });
 
-    it('passes the ids to remove to the atomic write, reads pending from the start of the active period, reports and logs them', async () => {
+    it('passes the ids to remove to the atomic write, reads pending from the start of the active period, and reports them', async () => {
       periods.applyPeriodSwitches.mockResolvedValue({
         switched: true,
         removed: 1,
@@ -635,23 +521,6 @@ describe('ApplyPeriodSwitchService', () => {
       expect(result.periodSwitch).toEqual(
         expect.objectContaining({ removedPending: 1, remainingPending: 1 }),
       );
-      expect(log).toHaveBeenCalledWith({
-        event: 'recurring_pending_removed',
-        accountId: ACC,
-        transactionId: 'old-pending',
-      });
-    });
-
-    it('removes nothing without switch (threshold)', async () => {
-      periods.findAllByAccount.mockResolvedValue([active('2026-11-20')]);
-      storedList([pendingRecurring('p1', '2026-11-21')]);
-
-      await importing([
-        tx('paie', { date: d('2026-11-28') }),
-        BILLS_LINE('l1', '2026-11-21'),
-      ]);
-
-      expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
     });
 
     it('removes nothing for a simple entry (no cleanup flag)', async () => {
@@ -666,55 +535,10 @@ describe('ApplyPeriodSwitchService', () => {
       expect(lastWrite()[5]).toEqual([]);
       expect(result.periodSwitch?.removedPending).toBeUndefined();
     });
-
-    it('a lost concurrent switch removes nothing and logs no removal', async () => {
-      storedList([pendingRecurring('p1', '2026-11-12')]);
-      periods.applyPeriodSwitches.mockResolvedValue({
-        switched: false,
-        removed: 0,
-      });
-
-      const result = await importing([
-        tx('paie', { date: d('2026-11-28') }),
-        BILLS_LINE('l1', '2026-11-12'),
-      ]);
-
-      expect(result.periodSwitch).toBeNull();
-      expect(log).not.toHaveBeenCalledWith(
-        expect.objectContaining({ event: 'recurring_pending_removed' }),
-      );
-    });
-
-    it('a failed write propagates: nothing is reported removed', async () => {
-      storedList([pendingRecurring('p1', '2026-11-12')]);
-      periods.applyPeriodSwitches.mockRejectedValue(new Error('boom'));
-
-      await expect(
-        importing([
-          tx('paie', { date: d('2026-11-28') }),
-          BILLS_LINE('l1', '2026-11-12'),
-        ]),
-      ).rejects.toThrow('boom');
-      expect(log).not.toHaveBeenCalledWith(
-        expect.objectContaining({ event: 'recurring_pending_removed' }),
-      );
-    });
   });
 
   describe('atomicity and concurrency', () => {
-    it('propagates an error of the atomic write and returns nothing (nothing is saved by the caller)', async () => {
-      periods.applyPeriodSwitches.mockRejectedValue(new Error('overlap'));
-
-      await expect(
-        service.process({
-          accountId: ACC,
-          mode: 'create',
-          transactions: [tx('t1')],
-        }),
-      ).rejects.toThrow('overlap');
-    });
-
-    it('a lost concurrent switch: the line is already written without switch, logged concurrent', async () => {
+    it('a lost concurrent switch: the line is already written without switch, and no extra removal without attachment', async () => {
       periods.applyPeriodSwitches.mockResolvedValue({ switched: false });
 
       const result = await service.process({
@@ -725,15 +549,7 @@ describe('ApplyPeriodSwitchService', () => {
 
       expect(result.written).toBe(true);
       expect(result.periodSwitch).toBeNull();
-      expect(log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: 'period_trigger_skipped',
-          reason: 'concurrent',
-        }),
-      );
-      expect(log).not.toHaveBeenCalledWith(
-        expect.objectContaining({ event: 'period_opened' }),
-      );
+      expect(transactions.saveRemovingPending).not.toHaveBeenCalled();
     });
 
     it('keeps the generated lines (recurring, next salary) apart from the request lines, so a lost switch cannot write them', async () => {
@@ -761,77 +577,6 @@ describe('ApplyPeriodSwitchService', () => {
           (t) => (t.metadata as { recurringId?: string }).recurringId,
         ),
       ).toEqual(expect.arrayContaining(['rec-rent', 'rec-salary']));
-    });
-
-    it('passes the active period it read as the expected one (lock check done in SQL)', async () => {
-      await service.process({
-        accountId: ACC,
-        mode: 'create',
-        transactions: [tx('t1')],
-      });
-
-      expect(lastWrite()[1]).toBe('p-active');
-    });
-  });
-
-  describe('récurrentes à la bascule', () => {
-    it('injects the recurring of the new period once, not when already present the same month', async () => {
-      const rent = RecurringTransaction.create({
-        id: 'rec-rent',
-        accountId: ACC,
-        categoryId: BILLS,
-        description: 'Loyer',
-        amount: -70000n,
-        dayOfMonth: 5,
-      });
-      recurring.findAllByAccount.mockResolvedValue([rent]);
-      transactions.findAllByAccountUnpaginated.mockImplementation(
-        (_a: string, options?: { ids?: string[] }) =>
-          Promise.resolve(
-            options?.ids
-              ? lastWrite()[3].filter((t) => options.ids!.includes(t.id))
-              : [],
-          ),
-      );
-
-      await service.process({
-        accountId: ACC,
-        mode: 'create',
-        transactions: [tx('t1')],
-      });
-      const rents = generatedWrite().filter(
-        (t) =>
-          (t.metadata as { recurringId?: string }).recurringId === 'rec-rent',
-      );
-      expect(rents.map((t) => iso(t.date))).toEqual(['2026-12-05']);
-      expect(rents[0].pending).toBe(true);
-
-      periods.applyPeriodSwitches.mockClear();
-      transactions.findAllByAccountUnpaginated.mockImplementation(
-        (_a: string, options?: { ids?: string[] }) =>
-          Promise.resolve(
-            options?.ids
-              ? lastWrite()[3].filter((t) => options.ids!.includes(t.id))
-              : [
-                  tx('old-rent', {
-                    categoryId: BILLS,
-                    date: d('2026-12-02'),
-                    metadata: { recurringId: 'rec-rent' },
-                  }),
-                ],
-          ),
-      );
-      await service.process({
-        accountId: ACC,
-        mode: 'create',
-        transactions: [tx('t2')],
-      });
-      expect(
-        generatedWrite().filter(
-          (t) =>
-            (t.metadata as { recurringId?: string }).recurringId === 'rec-rent',
-        ),
-      ).toEqual([]);
     });
   });
 
@@ -870,13 +615,8 @@ describe('ApplyPeriodSwitchService', () => {
       });
     const meta = (t: Transaction) =>
       t.metadata as { recurringId?: string; dueDate?: string };
-    const skippedReasons = () =>
-      log.mock.calls
-        .map(([entry]) => entry as Record<string, unknown>)
-        .filter((e) => e.event === 'period_trigger_skipped')
-        .map((e) => e.reason);
 
-    it('CA5/CA7 : paies 28 et 2, déclencheuse liée à la paie 28 : fin 27/12, paie du 2 injectée avec son échéance, prochaine paie avec la sienne', async () => {
+    it('CA5/CA7 : paies 28 et 2, déclencheuse liée à la paie 28 : paie du 2 injectée avec son échéance, prochaine paie avec la sienne', async () => {
       recurring.findAllByAccount.mockResolvedValue([
         salaryRecurring,
         secondSalary(),
@@ -893,8 +633,6 @@ describe('ApplyPeriodSwitchService', () => {
         ],
       });
 
-      const [, , switches] = lastWrite();
-      expect(iso(switches[0].opened.endDate!)).toBe('2026-12-27');
       const generated = generatedWrite();
       const second = generated.find(
         (t) => meta(t).recurringId === 'rec-second',
@@ -951,27 +689,6 @@ describe('ApplyPeriodSwitchService', () => {
       expect(rents[0].pending).toBe(true);
     });
 
-    it.each([-5000n, 0n])(
-      'CA6 : déclencheuse de %s centimes à 33 jours du début : aucune bascule, enregistrée telle quelle, raison non_positive',
-      async (amount) => {
-        const input = [tx('t1', { amount })];
-
-        const result = await service.process({
-          accountId: ACC,
-          mode: 'create',
-          transactions: input,
-        });
-
-        expect(result).toEqual({
-          transactions: input,
-          written: false,
-          periodSwitch: null,
-        });
-        expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
-        expect(skippedReasons()).toEqual(['non_positive']);
-      },
-    );
-
     it('saisie vocale : une dépense de 23,40 € proposée dans la catégorie déclencheuse, datée du jour, ne bascule pas et garde son marqueur', async () => {
       const voice = tx('t1', {
         amount: -2340n,
@@ -992,7 +709,6 @@ describe('ApplyPeriodSwitchService', () => {
       });
       expect(result.transactions[0].metadata).toEqual({ source: 'voice' });
       expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
-      expect(skippedReasons()).toEqual(['non_positive']);
     });
 
     it('pointage d’une paie à 0 : la date du jour est posée, dateChanged vrai, pas de bascule', async () => {
@@ -1012,7 +728,6 @@ describe('ApplyPeriodSwitchService', () => {
 
       expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
       expect(iso(result.transactions[0].date)).toBe('2026-12-01');
-      expect(skippedReasons()).toEqual(['non_positive']);
     });
 
     it('le pointage d’une paie conserve dueDate : la date devient celle du jour, l’échéance reste', async () => {

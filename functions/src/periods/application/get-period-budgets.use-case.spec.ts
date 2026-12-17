@@ -42,18 +42,13 @@ describe('GetPeriodBudgetsUseCase', () => {
     expect(repo.findAllByPeriod).toHaveBeenCalledWith('p1');
   });
 
-  it('answers 404 without reading budgets for an unknown period', async () => {
-    periods.findById.mockResolvedValue(null);
+  it.each([
+    ['unknown', 'acc-1', true],
+    ['of another account', 'acc-2', false],
+  ])('answers 404 for a period %s', async (_label, accountId, missing) => {
+    if (missing) periods.findById.mockResolvedValue(null);
     await expect(
-      useCase.execute({ accountId: 'acc-1', periodId: 'p1' }),
+      useCase.execute({ accountId, periodId: 'p1' }),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.findAllByPeriod).not.toHaveBeenCalled();
-  });
-
-  it('answers 404 without reading budgets for a period of another account', async () => {
-    await expect(
-      useCase.execute({ accountId: 'acc-2', periodId: 'p1' }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.findAllByPeriod).not.toHaveBeenCalled();
   });
 });

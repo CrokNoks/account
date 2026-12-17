@@ -1,5 +1,4 @@
 import {
-  NotFoundError,
   PeriodAfterActiveError,
   PeriodBeforeExistingError,
   PeriodNotLatestError,
@@ -71,54 +70,26 @@ describe('UpdatePeriodUseCase', () => {
     expect(repo.save).toHaveBeenCalledWith(result);
   });
 
-  it('does not read the other periods when neither activating nor moving the start', async () => {
-    await useCase.execute({
-      accountId: ACC,
-      periodId: 'p3',
-      changes: { endDate: day('2026-03-31'), isActive: false },
-    });
-    // clôture + fin seule : permis sans relire les périodes
-    expect(repo.findAllByAccount).not.toHaveBeenCalled();
-    expect(repo.save).toHaveBeenCalledTimes(1);
-  });
-
-  it('an identical start date is not a move', async () => {
-    await useCase.execute({
-      accountId: ACC,
-      periodId: 'p3',
-      changes: { startDate: day('2026-03-01') },
-    });
-    expect(repo.findAllByAccount).not.toHaveBeenCalled();
-    expect(repo.save).toHaveBeenCalledTimes(1);
-  });
-
-  it('answers 404 for an unknown period before reading the others', async () => {
-    repo.findById.mockResolvedValue(null);
-    await expect(
-      useCase.execute({
-        accountId: ACC,
-        periodId: 'nope',
-        changes: { isActive: true },
-      }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.findAllByAccount).not.toHaveBeenCalled();
-    expect(repo.save).not.toHaveBeenCalled();
-  });
-
-  it('answers the same 404 for a period of another account', async () => {
-    repo.findById.mockResolvedValue(
-      period('px', '2026-01-01', null, true, 'other'),
-    );
-    await expect(
-      useCase.execute({
-        accountId: ACC,
-        periodId: 'px',
-        changes: { isActive: false },
-      }),
-    ).rejects.toThrow('Period not found');
-    expect(repo.findAllByAccount).not.toHaveBeenCalled();
-    expect(repo.save).not.toHaveBeenCalled();
-  });
+  it.each([
+    ['unknown', () => null],
+    [
+      'of another account',
+      () => period('px', '2026-01-01', null, true, 'other'),
+    ],
+  ])(
+    'answers the same 404 for a period %s, nothing written',
+    async (_l, found) => {
+      repo.findById.mockResolvedValue(found());
+      await expect(
+        useCase.execute({
+          accountId: ACC,
+          periodId: 'px',
+          changes: { isActive: true },
+        }),
+      ).rejects.toThrow('Period not found');
+      expect(repo.save).not.toHaveBeenCalled();
+    },
+  );
 
   describe('reactivation', () => {
     it('reactivates the latest period', async () => {

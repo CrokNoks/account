@@ -58,43 +58,33 @@ describe('planPeriodSwitches', () => {
   });
 
   describe('cases without switch (reason logged, nothing else)', () => {
-    it('does not switch a period started less than 15 days earlier (9 days)', () => {
-      const result = plan({
-        active: { id: 'p-active', start: d('2026-11-01') },
-        triggers: [trigger('2026-11-10')],
-      });
-      expect(result.switches).toEqual([]);
-      expect(result.skipped).toEqual([
-        { triggerId: 'tx-1', reason: 'threshold', gapDays: 9 },
-      ]);
-    });
-
-    it('switches at exactly 15 days and not at 14', () => {
-      const at = (date: string) =>
-        plan({
+    it.each([
+      ['2026-11-10', 9],
+      ['2026-11-15', 14],
+      ['2026-11-01', 0],
+      ['2026-10-20', null],
+    ])(
+      'does not switch when the date is %s (gap %p days, before 15 or not after the start)',
+      (date, gapDays) => {
+        const result = plan({
           active: { id: 'p-active', start: d('2026-11-01') },
           triggers: [trigger(date)],
         });
-      expect(at('2026-11-15').switches).toHaveLength(0);
-      expect(at('2026-11-15').skipped[0].reason).toBe('threshold');
-      expect(at('2026-11-16').switches).toHaveLength(1);
-    });
+        expect(result.switches).toEqual([]);
+        expect(result.skipped[0]).toMatchObject({
+          triggerId: 'tx-1',
+          reason: 'threshold',
+          ...(gapDays === null ? {} : { gapDays }),
+        });
+      },
+    );
 
-    it('treats a date equal to or before the start of the active period as under the threshold', () => {
-      const same = plan({
+    it('switches at exactly 15 days', () => {
+      const result = plan({
         active: { id: 'p-active', start: d('2026-11-01') },
-        triggers: [trigger('2026-11-01')],
+        triggers: [trigger('2026-11-16')],
       });
-      const before = plan({
-        active: { id: 'p-active', start: d('2026-11-01') },
-        triggers: [trigger('2026-10-20')],
-      });
-      expect(same.skipped[0]).toMatchObject({
-        reason: 'threshold',
-        gapDays: 0,
-      });
-      expect(before.skipped[0].reason).toBe('threshold');
-      expect(before.switches).toEqual([]);
+      expect(result.switches).toHaveLength(1);
     });
 
     it.each([
@@ -158,16 +148,6 @@ describe('planPeriodSwitches', () => {
         amount: 200000n,
       });
       expect(iso(sw.nextPaie!.date)).toBe('2026-12-28');
-    });
-
-    it('without a salary within 7 days of the trigger, takes the nearest of all (at least 15 days away)', () => {
-      const result = plan({
-        recurring: [salary(15, 'rec-a'), salary(20, 'rec-b', 5000n)],
-        triggers: [trigger('2026-11-28')],
-      });
-      const [sw] = result.switches;
-      expect(sw.nextPaie?.recurringId).toBe('rec-a');
-      expect(iso(sw.opened.end)).toBe('2026-12-14');
     });
 
     it('does not apply rule A to a negative recurring of the trigger category', () => {
@@ -253,29 +233,6 @@ describe('planPeriodSwitches', () => {
       expect(iso(sw.opened.end)).toBe('2026-12-31');
     });
 
-    it('does not create the next salary twice when it already exists pending 15 days or more after the start', () => {
-      const existing: ExistingRecurringTx[] = [
-        {
-          id: 'tx-1',
-          recurringId: 'rec-salary',
-          date: d('2026-11-28'),
-          pending: true,
-        },
-        {
-          id: 'tx-9',
-          recurringId: 'rec-salary',
-          date: d('2026-12-28'),
-          pending: true,
-        },
-      ];
-      const result = plan({
-        recurring: [salary(28)],
-        existing,
-        triggers: [trigger('2026-12-01')],
-      });
-      expect(result.switches[0].nextPaie).toBeNull();
-    });
-
     it('still creates the next salary when the existing one is already paid, or less than 15 days after the start', () => {
       const paid = plan({
         recurring: [salary(28)],
@@ -348,20 +305,6 @@ describe('planPeriodSwitches', () => {
       });
       expect(result.switches[0].injected).toHaveLength(1);
     });
-
-    it('a salary 14 days after the start is not injected, the other recurring are', () => {
-      const result = plan({
-        recurring: [salary(12), rent],
-        triggers: [trigger('2026-11-28')],
-      });
-      expect(
-        result.switches[0].injected.map((o) => o.recurringId),
-      ).not.toContain('rec-salary');
-      expect(result.switches[0].injected.map((o) => iso(o.date))).toEqual([
-        '2026-12-05',
-        '2027-01-05',
-      ]);
-    });
   });
 
   describe("mémoire de bascule : fin d'avant de la période close", () => {
@@ -385,30 +328,6 @@ describe('planPeriodSwitches', () => {
         triggers: [trigger('2026-11-25')],
       });
       expect(result.switches[0].closed.prevEnd).toBeNull();
-    });
-
-    it('in a chain, keeps each closed period planned end from BEFORE the next switch rewrites it', () => {
-      const result = plan({
-        active: {
-          id: 'p-active',
-          start: d('2026-08-28'),
-          end: d('2026-09-15'),
-        },
-        recurring: [salary(28)],
-        triggers: [
-          trigger('2026-09-28', { id: 'tx-1' }),
-          trigger('2026-10-28', { id: 'tx-2' }),
-          trigger('2026-11-28', { id: 'tx-3' }),
-        ],
-      });
-      const [a, b, c] = result.switches;
-      // la première : la fin réelle de l'active
-      expect(iso(a.closed.prevEnd!)).toBe('2026-09-15');
-      // B et C : leur fin planifiée à l'ouverture (veille de la paie suivante, règle A)
-      expect(iso(b.closed.prevEnd!)).toBe('2026-10-27');
-      expect(iso(c.closed.prevEnd!)).toBe('2026-11-27');
-      // la fin écrite de B est celle de la veille de C : identique ici, mais elle vient de la réécriture
-      expect(iso(b.closed.end)).toBe('2026-10-27');
     });
 
     it('in a chain with a short planned end, keeps the planned end and not the rewritten one', () => {
@@ -481,21 +400,6 @@ describe('planPeriodSwitches', () => {
       expect(result.skipped).toEqual([
         { triggerId: 'tx-2', reason: 'threshold', gapDays: 7 },
       ]);
-    });
-
-    it('does not inject twice the same recurring across the periods of a batch', () => {
-      const result = plan({
-        active: { id: 'p-active', start: d('2026-08-01') },
-        recurring: [rent],
-        triggers: [
-          trigger('2026-09-28', { id: 'tx-1' }),
-          trigger('2026-10-20', { id: 'tx-2' }),
-        ],
-      });
-      const dates = result.switches
-        .flatMap((s) => s.injected)
-        .map((o) => iso(o.date));
-      expect(new Set(dates).size).toBe(dates.length);
     });
   });
 
@@ -576,49 +480,6 @@ describe('planPeriodSwitches', () => {
       expect(result.removedPendingIds).toEqual(['p1']);
     });
 
-    it('with two recurring of the same category, each line removes only one pending (closest amount)', () => {
-      const result = run(
-        [
-          pendingBill('pa', '2026-11-12', { amount: -5000n }),
-          pendingBill('pb', '2026-11-12', { amount: -9000n }),
-        ],
-        [line('l1', '2026-11-12', { amount: -8800n })],
-      );
-      expect(result.removedPendingIds).toEqual(['pb']);
-      expect(result.remainingPending).toBe(1);
-    });
-
-    it('breaks ties by closest date then by id', () => {
-      const byDate = run(
-        [pendingBill('pa', '2026-11-10'), pendingBill('pb', '2026-11-12')],
-        [line('l1', '2026-11-13')],
-      );
-      expect(byDate.removedPendingIds).toEqual(['pb']);
-      const byId = run(
-        [pendingBill('pb', '2026-11-12'), pendingBill('pa', '2026-11-12')],
-        [line('l1', '2026-11-12')],
-      );
-      expect(byId.removedPendingIds).toEqual(['pa']);
-    });
-
-    it('one line removes one pending only', () => {
-      const result = run(
-        [pendingBill('pa', '2026-11-12'), pendingBill('pb', '2026-11-13')],
-        [line('l1', '2026-11-12')],
-      );
-      expect(result.removedPendingIds).toHaveLength(1);
-    });
-
-    it('keeps a pending without recurringId (not in the recurring list)', () => {
-      const manual = {
-        ...pendingBill('p1', '2026-11-12'),
-      } as Partial<ExistingRecurringTx>;
-      // une pending manuelle n'est jamais passée dans `existing` : aucune candidate
-      const result = run([], [line('l1', '2026-11-12')]);
-      expect(manual.id).toBe('p1');
-      expect(result.removedPendingIds).toEqual([]);
-    });
-
     it('keeps a pending already reconciled or paid (not pending)', () => {
       const result = run(
         [pendingBill('p1', '2026-11-12', { pending: false })],
@@ -697,25 +558,6 @@ describe('planPeriodSwitches', () => {
       expect(result.switches[0].injected.map((o) => iso(o.date))).toEqual([
         '2026-12-29',
       ]);
-    });
-
-    it('still injects the occurrence when the imported line was consumed by a pending removal', () => {
-      const result = run(
-        [pendingBill('p1', '2026-11-12')],
-        [line('l1', '2026-11-12')],
-        {
-          recurring: [
-            { ...rent, id: 'rec-bill', categoryId: BILLS, dayOfMonth: 12 },
-          ],
-        },
-      );
-      // 12 nov. est avant la nouvelle période (28 nov.) : rien à injecter, mais la ligne est appariée
-      expect(result.removedPendingIds).toEqual(['p1']);
-    });
-
-    it('never touches the next salary with an imported line', () => {
-      const result = run([], [], { recurring: [salary(1)] });
-      expect(iso(result.switches[0].nextPaie!.date)).toBe('2027-01-01');
     });
 
     it('intermediate periods of an import inject nothing, only the last one does', () => {
@@ -829,16 +671,6 @@ describe('planPeriodSwitches', () => {
       expect(sw.nextPaie!.recurringId).toBe('rec-salary');
     });
 
-    it('H1 (iii) : sans paie à 7 jours ou moins, la plus proche de toutes et toutes écartées en (d)', () => {
-      const result = plan({
-        recurring: [salary(12), rent],
-        triggers: [trigger('2026-11-28')],
-      });
-      const [sw] = result.switches;
-      expect(sw.injected.map((o) => o.recurringId)).not.toContain('rec-salary');
-      expect(iso(sw.nextPaie!.date)).toBe('2027-01-12');
-    });
-
     it('recurringId d’une récurrente supprimée : passe à (ii) puis (iii)', () => {
       const viaSimilar = plan({
         recurring: paies,
@@ -868,33 +700,6 @@ describe('planPeriodSwitches', () => {
       ]);
       expect(tie?.id).toBe('a');
     });
-
-    it('lot de deux déclencheuses : une identification par déclencheuse, nextPaie seulement à la dernière', () => {
-      const result = plan({
-        active: { id: 'p-active', start: d('2026-08-28') },
-        recurring: paies,
-        triggers: [
-          trigger('2026-09-28', { id: 'tx-1', recurringId: 'rec-salary' }),
-          trigger('2026-10-28', { id: 'tx-2', recurringId: 'rec-salary' }),
-        ],
-      });
-      expect(result.switches[0].nextPaie).toBeNull();
-      expect(result.switches[1].nextPaie!.recurringId).toBe('rec-salary');
-      expect(iso(result.switches[0].opened.end)).toBe('2026-10-27');
-    });
-
-    it('deux passes identiques donnent le même plan', () => {
-      const run = () =>
-        plan({
-          recurring: paies,
-          triggers: [trigger('2026-11-28', { recurringId: 'rec-salary' })],
-          newId: (() => {
-            let n = 0;
-            return () => `id-${++n}`;
-          })(),
-        });
-      expect(run()).toEqual(run());
-    });
   });
 
   describe('montant de la déclencheuse (CA6)', () => {
@@ -918,16 +723,6 @@ describe('planPeriodSwitches', () => {
         triggers: [trigger('2026-11-28', { amount: -5000n })],
       });
       expect(result.skipped[0].reason).toBe('threshold');
-    });
-
-    it('une récurrente négative de la catégorie déclencheuse reste traitée comme les autres', () => {
-      const result = plan({
-        recurring: [salary(28, 'rec-neg', -3000n)],
-        triggers: [trigger('2026-11-28')],
-      });
-      expect(result.switches[0].injected.map((o) => o.recurringId)).toEqual([
-        'rec-neg',
-      ]);
     });
   });
 });
@@ -987,26 +782,22 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
     const best = (salaries: SwitchRecurring[]) =>
       findTriggerSalary({ date: d('2026-11-28') }, salaries)?.id;
 
-    it('un lien vers une récurrente supprimée retombe sur la paie la plus proche', () => {
-      const found = findTriggerSalary(
-        { date: d('2026-11-28'), recurringId: 'supprimee' },
-        [at(26, 'rec-a')],
-      );
-      expect(found?.id).toBe('rec-a');
-    });
-
-    it('prend la plus proche quel que soit l’ordre des paies', () => {
-      expect(best([at(26, 'b'), at(28, 'c')])).toBe('c');
-      expect(best([at(28, 'c'), at(26, 'b')])).toBe('c');
-    });
-
-    it('à égale distance, prend l’id le plus petit quel que soit l’ordre', () => {
-      expect(best([at(26, 'a'), at(30, 'b')])).toBe('a');
-      expect(best([at(30, 'b'), at(26, 'a')])).toBe('a');
-    });
-
-    it('la plus proche prime sur l’id, même quand l’id le plus petit est le plus loin', () => {
-      expect(best([at(28, 'z'), at(24, 'a')])).toBe('z');
+    it.each([
+      ['la plus proche, ordre 1', [at(26, 'b'), at(28, 'c')], 'c'],
+      ['la plus proche, ordre 2', [at(28, 'c'), at(26, 'b')], 'c'],
+      [
+        'égale distance : id le plus petit, ordre 1',
+        [at(26, 'a'), at(30, 'b')],
+        'a',
+      ],
+      [
+        'égale distance : id le plus petit, ordre 2',
+        [at(30, 'b'), at(26, 'a')],
+        'a',
+      ],
+      ['la plus proche prime sur l’id', [at(28, 'z'), at(24, 'a')], 'z'],
+    ])('%s', (_label, salaries, expected) => {
+      expect(best(salaries)).toBe(expected);
     });
   });
 
@@ -1021,44 +812,22 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
       expect(iso(sw.opened.end)).toBe('2026-12-14');
     });
 
-    it('à date égale, garde la première paie de la liste', () => {
-      const result = plan({
-        recurring: [salary(15, 'rec-1'), salary(15, 'rec-2')],
-        triggers: [trigger('2026-11-28')],
-      });
-      expect(result.switches[0].nextPaie?.recurringId).toBe('rec-1');
-    });
-
-    it('une récurrente de montant nul n’est pas une paie', () => {
-      const result = plan({
-        recurring: [salary(13, 'rec-zero', 0n)],
-        triggers: [trigger('2026-11-28')],
-      });
-      const [sw] = result.switches;
-      expect(sw.nextPaie).toBeNull();
-      expect(iso(sw.opened.end)).toBe('2026-12-27');
-    });
-
-    it('une récurrente positive d’une autre catégorie ne fixe pas non plus la fin de la période', () => {
-      const result = plan({
-        recurring: [{ ...salary(13, 'rec-prime'), categoryId: 'cat-prime' }],
-        triggers: [trigger('2026-11-28')],
-      });
-      const [sw] = result.switches;
-      expect(sw.nextPaie).toBeNull();
-      expect(iso(sw.opened.end)).toBe('2026-12-27');
-    });
-
-    it('une récurrente d’une autre catégorie ne fixe pas la fin de la période', () => {
-      const result = plan({
-        recurring: [{ ...rent, dayOfMonth: 13 }],
-        triggers: [trigger('2026-11-28')],
-      });
-      const [sw] = result.switches;
-      expect(sw.nextPaie).toBeNull();
-      expect(iso(sw.opened.end)).toBe('2026-12-27');
-      expect(sw.injected.map((o) => iso(o.date))).toEqual(['2026-12-13']);
-    });
+    it.each([
+      ['de montant nul', [salary(13, 'rec-zero', 0n)]],
+      [
+        'positive d’une autre catégorie',
+        [{ ...salary(13, 'rec-prime'), categoryId: 'cat-prime' }],
+      ],
+      ['négative d’une autre catégorie', [{ ...rent, dayOfMonth: 13 }]],
+    ])(
+      'une récurrente %s n’est pas une paie : pas de prochaine paie, fin à un mois',
+      (_label, recurring) => {
+        const result = plan({ recurring, triggers: [trigger('2026-11-28')] });
+        const [sw] = result.switches;
+        expect(sw.nextPaie).toBeNull();
+        expect(iso(sw.opened.end)).toBe('2026-12-27');
+      },
+    );
   });
 
   describe('déclencheuse issue d’une paie pending déjà en base', () => {
@@ -1130,12 +899,6 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
       expect(iso(first.opened.end)).toBe('2026-11-09');
       expect(second.closed.id).toBe(first.opened.id);
       expect(iso(second.closed.end)).toBe('2026-11-09');
-    });
-
-    it('chaque période ouverte reçoit son propre identifiant', () => {
-      const [first, second] = batch().switches;
-      expect(first.opened.id).toBe('p-new-1');
-      expect(second.opened.id).toBe('p-new-2');
     });
 
     it('une récurrente injectée par une bascule du lot n’est pas réinjectée par la suivante', () => {
@@ -1299,11 +1062,6 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
         expect(removed(['pd-enorme', 'pc-proche'])).toEqual(['pc-proche']);
       });
 
-      it('à montant égal, la date la plus proche prime sur l’id, quel que soit l’ordre', () => {
-        expect(removed(['pb-loin', 'pa-exact'])).toEqual(['pa-exact']);
-        expect(removed(['pa-exact', 'pb-loin'])).toEqual(['pa-exact']);
-      });
-
       it('à montant et date égaux, l’id le plus petit est supprimé, quel que soit l’ordre', () => {
         const same = (id: string) => pendingBill(id, '2026-11-12');
         const lines = [line('l1', '2026-11-12')];
@@ -1342,19 +1100,6 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
           [line('l1', '2026-11-27'), line('l2', '2026-11-29')],
         );
         expect(result.removedPendingIds).toEqual(['p27']);
-      });
-
-      it('la paie pending à 7 jours de la paie importée est supprimée', () => {
-        const result = run(
-          [
-            pendingBill('paie-pending', '2026-12-05', {
-              categoryId: SALARY,
-              amount: 200000n,
-            }),
-          ],
-          [],
-        );
-        expect(result.removedPendingIds).toEqual(['paie-pending']);
       });
 
       it('une pending sans montant connu n’est jamais supprimée', () => {

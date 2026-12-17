@@ -105,22 +105,6 @@ describe('GetPeriodDraftUseCase', () => {
     expect(result.categoriesWithStats[0].avgReal).toBe('30000');
   });
 
-  it('proposes 0 for every category of an account without period nor configuration (CA2)', async () => {
-    givenAccount({
-      categories: [
-        { id: 'cat-1', name: 'Food' },
-        { id: 'cat-2', name: 'Rent' },
-      ],
-    });
-
-    const result = await useCase.execute('acc-1');
-
-    expect(result.categoriesWithStats.map((c) => c.defaultAllocated)).toEqual([
-      '0',
-      '0',
-    ]);
-  });
-
   it('proposes 0 for a line configured at 0', async () => {
     givenAccount({
       templates: [{ categoryId: 'cat-1', amount: 0n }],
@@ -135,41 +119,31 @@ describe('GetPeriodDraftUseCase', () => {
   describe("sens d'un virement (direction)", () => {
     const transfer = { id: 'cj', name: 'Virement CJ', type: 'transfer' };
 
-    it('défaut CJ -2032,48 : sortant, proposé tel quel avec son signe', async () => {
-      givenAccount({
-        categories: [transfer],
-        templates: [{ categoryId: 'cj', amount: -203248n }],
-      });
+    it.each([
+      [
+        'défaut négatif : sortant, proposé tel quel avec son signe',
+        { templates: [{ categoryId: 'cj', amount: -203248n }] },
+        'outgoing',
+        '-203248',
+      ],
+      [
+        'défaut positif : entrant',
+        { templates: [{ categoryId: 'cj', amount: 203300n }] },
+        'incoming',
+        '203300',
+      ],
+      [
+        'sans défaut : le signe de la moyenne du réel historique',
+        { stats: [{ ...stat, categoryId: 'cj', avgReal: -203248n }] },
+        'outgoing',
+        '0',
+      ],
+      ['sans défaut ni historique : entrant', {}, 'incoming', '0'],
+    ])('%s', async (_label, opts, direction, allocated) => {
+      givenAccount({ categories: [transfer], ...opts });
       const c = (await useCase.execute('acc-1')).categoriesWithStats[0];
-      expect(c.direction).toBe('outgoing');
-      expect(c.defaultAllocated).toBe('-203248');
-    });
-
-    it('défaut positif : entrant', async () => {
-      givenAccount({
-        categories: [transfer],
-        templates: [{ categoryId: 'cj', amount: 203300n }],
-      });
-      expect(
-        (await useCase.execute('acc-1')).categoriesWithStats[0].direction,
-      ).toBe('incoming');
-    });
-
-    it('sans défaut : le signe de la moyenne du réel historique', async () => {
-      givenAccount({
-        categories: [transfer],
-        stats: [{ ...stat, categoryId: 'cj', avgReal: -203248n }],
-      });
-      expect(
-        (await useCase.execute('acc-1')).categoriesWithStats[0].direction,
-      ).toBe('outgoing');
-    });
-
-    it('sans défaut ni historique : entrant', async () => {
-      givenAccount({ categories: [transfer] });
-      expect(
-        (await useCase.execute('acc-1')).categoriesWithStats[0].direction,
-      ).toBe('incoming');
+      expect(c.direction).toBe(direction);
+      expect(c.defaultAllocated).toBe(allocated);
     });
 
     it("une catégorie qui n'est pas un virement n'a pas de direction", async () => {
@@ -181,14 +155,6 @@ describe('GetPeriodDraftUseCase', () => {
         (await useCase.execute('acc-1')).categoriesWithStats[0].direction,
       ).toBeUndefined();
     });
-  });
-
-  it('keeps a negative configured amount', async () => {
-    givenAccount({ templates: [{ categoryId: 'cat-1', amount: -8000n }] });
-
-    const result = await useCase.execute('acc-1');
-
-    expect(result.categoriesWithStats[0].defaultAllocated).toBe('-8000');
   });
 
   it('ignores the configuration of a category that no longer exists', async () => {

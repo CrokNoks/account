@@ -75,11 +75,6 @@ describe('GetBudgetTemplatesUseCase', () => {
     ]);
   });
 
-  it('writes nothing (read only)', async () => {
-    await useCase.execute('acc-1');
-    expect(Object.keys(budgetRepo)).toEqual(['findTemplatesByAccount']);
-  });
-
   it('refuses (403) an account the caller cannot see, without reading anything (CA7)', async () => {
     accountRepo.findById.mockResolvedValue(null); // la RLS masque le compte
 

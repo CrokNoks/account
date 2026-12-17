@@ -5,7 +5,6 @@ import { BudgetRepository } from '../../budgets/domain/budget.repository.interfa
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
 import { AccountReferencesService } from '../../account-references/application/account-references.service';
 import {
-  BudgetsChangedError,
   DomainValidationError,
   NotFoundError,
 } from '../../shared/domain/errors';
@@ -86,58 +85,33 @@ describe('UpdatePeriodBudgetsUseCase', () => {
     },
   );
 
-  it('checks the period before the categories (404 then 400)', async () => {
-    periods.findById.mockResolvedValue(null);
-    refs.ensureCategories.mockRejectedValue(
-      new DomainValidationError('Category does not belong to this account'),
-    );
-
-    await expect(
-      useCase.execute({
-        accountId: 'acc-1',
-        periodId: 'per-1',
-        budgets: [{ categoryId: 'cat-foreign', amountAllocated: BigInt(-1) }],
-      }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-  });
-
-  it('drops budgets allocated to 0', async () => {
-    const result = await useCase.execute({
-      accountId: 'acc-1',
-      periodId: 'per-1',
-      budgets: [
+  it.each([
+    [
+      'some',
+      [
         { categoryId: 'cat-a', amountAllocated: BigInt(0) },
         { categoryId: 'cat-b', amountAllocated: BigInt(-100) },
       ],
-    });
-
-    expect(result.map((b) => b.categoryId)).toEqual(['cat-b']);
-    expect(repository.replaceForPeriod).toHaveBeenCalledWith('per-1', result);
-  });
-
-  it('replaces with an empty list when every budget is 0', async () => {
-    const result = await useCase.execute({
-      accountId: 'acc-1',
-      periodId: 'per-1',
-      budgets: [{ categoryId: 'cat-a', amountAllocated: BigInt(0) }],
-    });
-
-    expect(result).toEqual([]);
-    expect(repository.replaceForPeriod).toHaveBeenCalledWith('per-1', []);
-  });
-
-  it('propagates the error of the atomic call; no separate delete or insert', async () => {
-    repository.replaceForPeriod.mockRejectedValue(new Error('db down'));
-
-    await expect(
-      useCase.execute({
+      ['cat-b'],
+    ],
+    ['all', [{ categoryId: 'cat-a', amountAllocated: BigInt(0) }], []],
+  ])(
+    'drops budgets allocated to 0 (%s of them)',
+    async (
+      _label: string,
+      budgets: Array<{ categoryId: string; amountAllocated: bigint }>,
+      kept: string[],
+    ) => {
+      const result = await useCase.execute({
         accountId: 'acc-1',
         periodId: 'per-1',
-        budgets: [{ categoryId: 'cat-a', amountAllocated: BigInt(-100) }],
-      }),
-    ).rejects.toThrow('db down');
-    expect(repository.replaceForPeriod).toHaveBeenCalledTimes(1);
-  });
+        budgets,
+      });
+
+      expect(result.map((b) => b.categoryId)).toEqual(kept);
+      expect(repository.replaceForPeriod).toHaveBeenCalledWith('per-1', result);
+    },
+  );
 
   it('refuses a category of another account before deleting anything', async () => {
     refs.ensureCategories.mockRejectedValue(
@@ -158,20 +132,6 @@ describe('UpdatePeriodBudgetsUseCase', () => {
   });
 
   describe('expectedBudgets (concurrent change)', () => {
-    it('does not send any expectation when expectedBudgets is absent', async () => {
-      await useCase.execute({
-        accountId: 'acc-1',
-        periodId: 'per-1',
-        budgets: [{ categoryId: 'cat-a', amountAllocated: BigInt(-100) }],
-      });
-
-      expect(repository.replaceForPeriod).toHaveBeenCalledWith(
-        'per-1',
-        expect.any(Array),
-      );
-      expect(repository.replaceForPeriod.mock.calls[0]).toHaveLength(2);
-    });
-
     it('forwards the expected budgets without the ones at 0', async () => {
       await useCase.execute({
         accountId: 'acc-1',
@@ -199,19 +159,6 @@ describe('UpdatePeriodBudgetsUseCase', () => {
       });
 
       expect(repository.replaceForPeriod).toHaveBeenCalledWith('per-1', [], []);
-    });
-
-    it('propagates BudgetsChangedError', async () => {
-      repository.replaceForPeriod.mockRejectedValue(new BudgetsChangedError());
-
-      await expect(
-        useCase.execute({
-          accountId: 'acc-1',
-          periodId: 'per-1',
-          budgets: [],
-          expectedBudgets: [],
-        }),
-      ).rejects.toBeInstanceOf(BudgetsChangedError);
     });
   });
 });

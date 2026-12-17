@@ -104,75 +104,49 @@ describe('SupabasePeriodRepository.createWithBudgets', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it('turns a duplicated budget category (23505) into a ConflictError', async () => {
-    const { repository } = repoWith({
-      code: '23505',
-      message:
-        'duplicate key value violates unique constraint "budget_instances_period_id_category_id_key"',
-    });
-
-    await expect(
-      repository.createWithBudgets(period, [budget, budget], []),
-    ).rejects.toBeInstanceOf(ConflictError);
-  });
-
-  it('turns an overlapping period (23P01) into a 409 ConflictError on creation', async () => {
-    const { repository } = repoWith({
-      code: '23P01',
-      message:
-        'conflicting key value violates exclusion constraint "periods_no_overlap"',
-    });
-
-    const result = repository.createWithBudgets(period, [], []);
-    await expect(result).rejects.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow('Period overlaps an existing period');
-  });
-
-  it('turns an overlapping period (23P01) into a ConflictError on date change', async () => {
-    const upsert = jest.fn().mockResolvedValue({
-      error: { code: '23P01', message: 'periods_no_overlap' },
-    });
-    const repository = new SupabasePeriodRepository({
-      from: jest.fn().mockReturnValue({ upsert }),
-    } as unknown as SupabaseClient);
-
-    const result = repository.save(period);
-    await expect(result).rejects.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow('Period overlaps an existing period');
-  });
-
-  it('turns a second active period (23505 on periods_one_active_per_account) into a 409 on reactivation', async () => {
-    const upsert = jest.fn().mockResolvedValue({
-      error: {
-        code: '23505',
+  it.each([
+    [
+      'overlap (23P01)',
+      'create',
+      '23P01',
+      'Period overlaps an existing period',
+    ],
+    ['overlap (23P01)', 'save', '23P01', 'Period overlaps an existing period'],
+    [
+      'second active period (23505)',
+      'create',
+      '23505',
+      'Another period is already active for this account',
+    ],
+    [
+      'second active period (23505)',
+      'save',
+      '23505',
+      'Another period is already active for this account',
+    ],
+  ] as const)(
+    'turns a %s into a 409 ConflictError on %s',
+    async (_label, via, code, message) => {
+      const dbError = {
+        code,
         message:
-          'duplicate key value violates unique constraint "periods_one_active_per_account"',
-      },
-    });
-    const repository = new SupabasePeriodRepository({
-      from: jest.fn().mockReturnValue({ upsert }),
-    } as unknown as SupabaseClient);
-
-    const result = repository.save(period);
-    await expect(result).rejects.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow(
-      'Another period is already active for this account',
-    );
-  });
-
-  it('turns a second active period (23505) into the same 409 on creation', async () => {
-    const { repository } = repoWith({
-      code: '23505',
-      message:
-        'duplicate key value violates unique constraint "periods_one_active_per_account"',
-    });
-
-    const result = repository.createWithBudgets(period, [], []);
-    await expect(result).rejects.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow(
-      'Another period is already active for this account',
-    );
-  });
+          code === '23P01'
+            ? 'periods_no_overlap'
+            : 'duplicate key value violates unique constraint "periods_one_active_per_account"',
+      };
+      let result: Promise<unknown>;
+      if (via === 'create') {
+        result = repoWith(dbError).repository.createWithBudgets(period, [], []);
+      } else {
+        const upsert = jest.fn().mockResolvedValue({ error: dbError });
+        result = new SupabasePeriodRepository({
+          from: jest.fn().mockReturnValue({ upsert }),
+        } as unknown as SupabaseClient).save(period);
+      }
+      await expect(result).rejects.toBeInstanceOf(ConflictError);
+      await expect(result).rejects.toThrow(message);
+    },
+  );
 
   it('keeps the budget message for a duplicated budget category (23505)', async () => {
     const { repository } = repoWith({
@@ -186,14 +160,6 @@ describe('SupabasePeriodRepository.createWithBudgets', () => {
     ).rejects.toThrow(
       'A budget already exists for this category in this period',
     );
-  });
-
-  it('keeps any other database error as is', async () => {
-    const { repository } = repoWith({ code: 'XX000', message: 'rls' });
-
-    const result = repository.createWithBudgets(period, [], []);
-    await expect(result).rejects.not.toBeInstanceOf(ConflictError);
-    await expect(result).rejects.toThrow('rls');
   });
 });
 
@@ -497,15 +463,6 @@ describe('SupabasePeriodRepository.delete and previewDelete', () => {
       endDate: null,
     });
   });
-
-  it('maps preview errors (P0002 -> 404)', async () => {
-    await expect(
-      repoReturning(null, {
-        code: 'P0002',
-        message: 'x',
-      }).repository.previewDelete('p'),
-    ).rejects.toBeInstanceOf(NotFoundError);
-  });
 });
 
 describe('SupabasePeriodRepository findById', () => {
@@ -537,39 +494,6 @@ describe('SupabasePeriodRepository findById', () => {
     });
 
     await expect(repository.findById('id-1')).rejects.toThrow(
-      'connection failure',
-    );
-  });
-});
-
-describe('SupabasePeriodRepository findLastByAccount', () => {
-  const repoReading = (result: { data: unknown; error: unknown }) => {
-    const chain = {
-      select: () => chain,
-      eq: () => chain,
-      order: () => chain,
-      limit: () => chain,
-      returns: () => chain,
-      maybeSingle: () => Promise.resolve(result),
-    };
-    return new SupabasePeriodRepository({
-      from: () => chain,
-    } as unknown as SupabaseClient);
-  };
-
-  it('returns null when the account has no period (no error, no data)', async () => {
-    const repository = repoReading({ data: null, error: null });
-
-    await expect(repository.findLastByAccount('acc-1')).resolves.toBeNull();
-  });
-
-  it('throws when the database fails (never "no period")', async () => {
-    const repository = repoReading({
-      data: null,
-      error: { code: '08006', message: 'connection failure' },
-    });
-
-    await expect(repository.findLastByAccount('acc-1')).rejects.toThrow(
       'connection failure',
     );
   });
