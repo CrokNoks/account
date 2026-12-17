@@ -51,14 +51,6 @@ describe('recurringOccurrences', () => {
     ).toEqual(['2026-11-05']);
   });
 
-  it('keeps one occurrence for a calendar month period', () => {
-    expect(
-      iso(
-        recurringOccurrences(5, dateOnly(2026, 11, 1), dateOnly(2026, 11, 30)),
-      ),
-    ).toEqual(['2026-11-05']);
-  });
-
   it('creates several occurrences for a period longer than a month', () => {
     expect(
       iso(

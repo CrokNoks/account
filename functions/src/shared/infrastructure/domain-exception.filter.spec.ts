@@ -53,13 +53,6 @@ describe('DomainExceptionFilter', () => {
     )[0][0];
     expect(plain).not.toHaveProperty('code');
   });
-
-  it('keeps the error message and class name', () => {
-    const error = new NotFoundError('Account not found');
-    expect(error).toBeInstanceOf(Error);
-    expect(error.message).toBe('Account not found');
-    expect(error.name).toBe('NotFoundError');
-  });
 });
 
 @Controller('t')

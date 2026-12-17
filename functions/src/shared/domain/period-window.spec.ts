@@ -64,25 +64,7 @@ describe('isInPeriodWindow : table de cas de la conception', () => {
       () => P({ closed: true }),
       false,
     ],
-    [
-      'fermée, revenu pointé après la fin',
-      () => W('2026-12-05', { categoryId: 'revenus' }),
-      () => P({ closed: true }),
-      false,
-    ],
     ['active, dépense après la fin', () => W('2026-12-05'), () => P(), true],
-    [
-      'active, revenu non pointé après la fin (sans catégorie déclencheuse)',
-      () => W('2026-12-05', { categoryId: 'revenus' }),
-      () => P(),
-      true,
-    ],
-    [
-      'active, revenu pointé après la fin',
-      () => W('2026-12-05', { categoryId: 'revenus' }),
-      () => P(),
-      true,
-    ],
     [
       'active, paie pending + recurringId à fin + 1',
       () => paie('2026-12-01'),

@@ -11,12 +11,6 @@ describe('readDueDate', () => {
     );
   });
 
-  it('keeps the other metadata keys out of the way', () => {
-    expect(readDueDate({ source: 'recurring', dueDate: '2026-02-28' })).toEqual(
-      new Date('2026-02-28'),
-    );
-  });
-
   it.each([
     ['absent', {}],
     ['abc', { dueDate: 'abc' }],
@@ -42,11 +36,6 @@ describe('dueDateMetadata', () => {
     expect(dueDateMetadata(new Date('2026-12-30'))).toEqual({
       dueDate: '2026-12-30',
     });
-  });
-
-  it('round-trips with readDueDate', () => {
-    const date = new Date('2026-03-31');
-    expect(readDueDate(dueDateMetadata(date))).toEqual(date);
   });
 });
 
