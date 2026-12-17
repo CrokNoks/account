@@ -464,4 +464,227 @@ describe('buildPeriodProjection', () => {
       expect(p.finalBalance).toBe(BigInt(84000));
     });
   });
+
+  describe('projection de fin de période : règles de détail', () => {
+    const RD = recurring('RD', 'D', -100, 6);
+
+    it('une pending déjà datée dans le passé n’entre pas dans le réel d’aujourd’hui', () => {
+      const p = buildPeriodProjection(
+        base({
+          open: [...open(), t('2026-11-02', -9999, 'A', { pending: true })],
+        }),
+      );
+      expect(p.upcomingToday).toBe(BigInt(95000));
+      expect(p.points[2].actual).toBe(BigInt(98000));
+    });
+
+    it('une transaction de la précédente datée après sa fin ne compte pas comme paiement de la récurrente', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [recurring('R2', 'C', -1200, 25)],
+          prev: [...prevTx(), t('2026-11-02', -1200, 'C', rec('R2'))],
+          open: [
+            ...open(),
+            t('2026-11-25', -1200, 'C', { pending: true, ...rec('R2') }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80300));
+    });
+
+    it('une transaction de la précédente datée après sa fin ne règle pas l’occurrence suivante', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [RD],
+          prev: [...prevTx(), t('2026-11-05', -100, 'D')],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(81400));
+    });
+
+    it('une transaction du dernier jour de la précédente règle son occurrence', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [recurring('R31', 'D', -200, 31)],
+          prev: [...prevTx(), t('2026-10-31', -200, 'D')],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(81500));
+    });
+
+    it('le rejeu inclut le dernier jour projeté de la précédente', () => {
+      const p = buildPeriodProjection(
+        base({ prev: [...prevTx(), t('2026-10-30', -1000, 'A')] }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80500));
+      expect(cat(p)).toEqual([
+        ['A', -8000],
+        ['B', -6500],
+      ]);
+    });
+
+    it.each([
+      ['aujourd’hui est le dernier jour', '2026-11-05', '2026-11-05'],
+      ['la période est déjà terminée', '2026-11-10', '2026-11-20'],
+    ])('rien à projeter quand %s : le réel fait foi', (_label, end, today) => {
+      const p = buildPeriodProjection(
+        base({
+          end: d(end),
+          today: d(today),
+          open: [
+            t('2026-11-03', -2000, 'A'),
+            t('2026-11-04', -500, 'C', { pending: true }),
+          ],
+          recurrings: [recurring('RC', 'C', -300, 8)],
+        }),
+      );
+      expect(p.finalBalance).toBe(p.upcomingToday);
+      expect(p.points[p.todayDay].projected).toBeNull();
+      expect(p.byCategory).toEqual([]);
+    });
+
+    it('une saisie non pending datée après aujourd’hui remplace le rejeu de sa catégorie', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['A']),
+          open: [...open(), t('2026-11-12', -9000, 'A')],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(79500));
+    });
+
+    it('une pending déjà datée dans le passé remplace aussi le rejeu de sa catégorie', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurringCategoryIds: new Set(['A']),
+          open: [...open(), t('2026-11-03', -9000, 'A', { pending: true })],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(79500));
+    });
+
+    it('une pending liée à une autre récurrente existante ne règle pas l’occurrence d’une récurrente voisine', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [
+            recurring('R2', 'C', -1500, 20),
+            recurring('R3', 'C', -2700, 27),
+          ],
+          recurringCategoryIds: new Set(['C']),
+          open: [
+            ...open(),
+            t('2026-11-22', -2700, 'C', {
+              pending: true,
+              metadata: { recurringId: 'R3', dueDate: '2026-11-27' },
+            }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(77300));
+    });
+
+    it('deux saisies manuelles sans identifiant règlent chacune leur occurrence', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [
+            recurring('R2', 'C', -1500, 20),
+            recurring('R8', 'C', -1500, 25),
+          ],
+          recurringCategoryIds: new Set(['C']),
+          open: [
+            ...open(),
+            t('2026-11-20', -1500, 'C', { pending: true }),
+            t('2026-11-25', -1500, 'C', { pending: true }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(78500));
+    });
+
+    it('une récurrente sans catégorie est réglée par une transaction de même jour, même montant et libellé contenu', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [recurring('R7', null, -700, 12)],
+          open: [
+            ...open(),
+            t('2026-11-12', -700, null, { description: 'Prélèvement REC R7' }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80800));
+    });
+
+    it('une occurrence réglée dans les 7 premiers jours de la précédente compte la récurrente comme présente', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [recurring('RQ', 'Q', -4000, 7)],
+          prev: [...prevTx(), t('2026-10-07', -4000, 'Q')],
+        }),
+      );
+      // rejeu de la dépense Q de la précédente ; la récurrente n’est pas comptée en plus
+      expect(p.finalBalance).toBe(BigInt(77500));
+    });
+
+    it('une récurrente nouvelle dans les 7 premiers jours de la période est comptée à sa date', () => {
+      const p = buildPeriodProjection(
+        base({ recurrings: [recurring('RZ', 'Z', -300, 7)] }),
+      );
+      expect(p.finalBalance).toBe(BigInt(81200));
+      expect(proj(p, 6)).toBe('90700');
+    });
+
+    it('une récurrente dont l’occurrence tombe le dernier jour projeté est comptée, pas celles d’aujourd’hui ni d’après', () => {
+      const p = buildPeriodProjection(
+        base({
+          end: d('2026-11-20'),
+          recurrings: [
+            recurring('R5', 'C', -100, 5),
+            recurring('R20', 'C', -200, 20),
+            recurring('R25', 'C', -400, 25),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(83800));
+      expect(cat(p)).toEqual([
+        ['A', -7000],
+        ['B', -4000],
+        ['C', -200],
+      ]);
+    });
+
+    it('la courbe de la précédente s’arrête à sa fin quand aujourd’hui la dépasse', () => {
+      const p = buildPeriodProjection(
+        base({ today: d('2026-11-20'), prevEnd: '2026-10-10' }),
+      );
+      expect(p.points[9].previous).not.toBeNull();
+      expect(p.points[10].previous).toBeNull();
+      expect(p.points[15].previous).toBeNull();
+    });
+
+    it('les flux par catégorie sont triés du plus négatif au plus positif, puis par catégorie (sans catégorie d’abord)', () => {
+      const pend = (amount: number, categoryId: string | null) =>
+        t('2026-11-10', amount, categoryId, { pending: true });
+      const p = buildPeriodProjection(
+        base({
+          prev: [],
+          open: [
+            pend(-1000, 'Y'),
+            pend(300, 'W'),
+            pend(-1000, null),
+            pend(-5000, 'Z'),
+            pend(-1000, 'X'),
+            pend(-1000, 'Alpha'),
+          ],
+        }),
+      );
+      expect(cat(p)).toEqual([
+        ['Z', -5000],
+        [null, -1000],
+        ['Alpha', -1000],
+        ['X', -1000],
+        ['Y', -1000],
+        ['W', 300],
+      ]);
+    });
+  });
 });
