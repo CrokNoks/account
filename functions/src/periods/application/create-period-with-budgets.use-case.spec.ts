@@ -162,6 +162,26 @@ describe('CreatePeriodWithBudgetsUseCase', () => {
     ]);
   });
 
+  it('injects no transaction unless asked, even when recurring ones exist', async () => {
+    recurringRepo.findAllByAccount.mockResolvedValue([
+      RecurringTransaction.create({
+        accountId: 'acc-1',
+        categoryId: 'cat-1',
+        description: 'Loyer',
+        amount: BigInt(-50000),
+        dayOfMonth: 5,
+      }),
+    ]);
+
+    await useCase.execute(command);
+
+    expect(periodRepo.createWithBudgets).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      [],
+    );
+  });
+
   it('refuses a budget category of another account without any write', async () => {
     refs.ensureCategories.mockRejectedValue(
       new DomainValidationError('Category does not belong to this account'),

@@ -778,6 +778,14 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
   });
 
   describe('paie déclenchante : choix de la plus proche', () => {
+    it('un lien vers une récurrente supprimée retombe sur la paie la plus proche', () => {
+      const found = findTriggerSalary(
+        { date: d('2026-11-28'), recurringId: 'supprimee' },
+        [salary(26, 'rec-a')],
+      );
+      expect(found?.id).toBe('rec-a');
+    });
+
     const at = (day: number, id: string) => salary(day, id);
     const best = (salaries: SwitchRecurring[]) =>
       findTriggerSalary({ date: d('2026-11-28') }, salaries)?.id;
@@ -810,6 +818,20 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
       const [sw] = result.switches;
       expect(sw.nextPaie?.recurringId).toBe('rec-15');
       expect(iso(sw.opened.end)).toBe('2026-12-14');
+    });
+
+    it('sans paie à 7 jours, prend la première occurrence à 15 jours ou plus, à date égale la première de la liste', () => {
+      const nearest = plan({
+        recurring: [salary(20, 'rec-b', 5000n), salary(15, 'rec-a')],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(nearest.switches[0].nextPaie?.recurringId).toBe('rec-a');
+      expect(iso(nearest.switches[0].opened.end)).toBe('2026-12-14');
+      const tie = plan({
+        recurring: [salary(15, 'rec-1'), salary(15, 'rec-2')],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(tie.switches[0].nextPaie?.recurringId).toBe('rec-1');
     });
 
     it.each([
@@ -884,6 +906,20 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
   });
 
   describe('plusieurs déclencheuses sans import', () => {
+    it('chaque période ouverte reçoit son propre identifiant, repris tel quel par la simulation', () => {
+      const result = plan({
+        triggers: [
+          trigger('2026-10-20', { id: 'tx-a' }),
+          trigger('2026-11-10', { id: 'tx-b' }),
+        ],
+      });
+      expect(result.switches.map((s) => s.opened.id)).toEqual([
+        'p-new-1',
+        'p-new-2',
+      ]);
+      expect(result.switches[1].closed.id).toBe('p-new-1');
+    });
+
     const batch = (extra: Partial<PlanInput> = {}) =>
       plan({
         active: { id: 'p-active', start: d('2026-10-01') },
@@ -1034,6 +1070,31 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
     });
 
     describe('choix de la pending parmi plusieurs', () => {
+      it('chaque ligne supprime une seule pending, la plus proche en montant', () => {
+        const result = run(
+          [
+            pendingBill('pa', '2026-11-12', { amount: -5000n }),
+            pendingBill('pb', '2026-11-12', { amount: -9000n }),
+          ],
+          [line('l1', '2026-11-12', { amount: -8800n })],
+        );
+        expect(result.removedPendingIds).toEqual(['pb']);
+        expect(result.remainingPending).toBe(1);
+      });
+
+      it('à montant égal : la date la plus proche, puis l’id', () => {
+        const byDate = run(
+          [pendingBill('pa', '2026-11-10'), pendingBill('pb', '2026-11-12')],
+          [line('l1', '2026-11-13')],
+        );
+        expect(byDate.removedPendingIds).toEqual(['pb']);
+        const byId = run(
+          [pendingBill('pb', '2026-11-12'), pendingBill('pa', '2026-11-12')],
+          [line('l1', '2026-11-12')],
+        );
+        expect(byId.removedPendingIds).toEqual(['pa']);
+      });
+
       const removed = (order: string[]) => {
         const all: Record<string, ExistingRecurringTx> = {
           'pa-exact': pendingBill('pa-exact', '2026-11-12', {
@@ -1083,6 +1144,17 @@ describe('planPeriodSwitches : règles de bascule à la loupe', () => {
     });
 
     describe('quelles pending peuvent être supprimées', () => {
+      it('la paie pending à 7 jours de la paie importée est supprimée, à 8 jours non', () => {
+        const paieAt = (id: string, date: string) =>
+          pendingBill(id, date, { categoryId: SALARY, amount: 200000n });
+        expect(run([paieAt('p7', '2026-12-05')], []).removedPendingIds).toEqual(
+          ['p7'],
+        );
+        expect(run([paieAt('p8', '2026-12-06')], []).removedPendingIds).toEqual(
+          [],
+        );
+      });
+
       it('une pending du jour de début de la période active est supprimable, celle de la veille non', () => {
         const result = run(
           [

@@ -46,6 +46,20 @@ describe('Period Entity', () => {
     expect(period.endDate).toBeNull();
   });
 
+  it('deactivate returns an inactive copy and leaves the original active', () => {
+    const period = Period.create({
+      accountId: 'acc-123',
+      startDate: new Date('2026-03-01'),
+      endDate: null,
+    });
+
+    const closed = period.deactivate();
+
+    expect(closed.isActive).toBe(false);
+    expect(closed.id).toBe(period.id);
+    expect(period.isActive).toBe(true);
+  });
+
   it('should throw if accountId is missing', () => {
     expect(() => {
       Period.create({

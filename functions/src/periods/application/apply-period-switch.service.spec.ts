@@ -251,6 +251,39 @@ describe('ApplyPeriodSwitchService', () => {
     },
   );
 
+  it('with no active period: no switch, plain save', async () => {
+    periods.findAllByAccount.mockResolvedValue([]);
+    const input = [tx('t1')];
+
+    const result = await service.process({
+      accountId: ACC,
+      mode: 'create',
+      transactions: input,
+    });
+
+    expect(result).toEqual({
+      transactions: input,
+      written: false,
+      periodSwitch: null,
+    });
+    expect(periods.applyPeriodSwitches).not.toHaveBeenCalled();
+  });
+
+  it('switches for a trigger exactly 15 days after the start of the active period', async () => {
+    periods.findAllByAccount.mockResolvedValue([active('2026-11-13')]);
+    recurring.findAllByAccount.mockResolvedValue([salaryRecurring]);
+
+    const result = await service.process({
+      accountId: ACC,
+      mode: 'create',
+      transactions: [tx('t1', { date: d('2026-11-28') })],
+    });
+
+    expect(result.periodSwitch).not.toBeNull();
+    // les récurrentes ont été lues : la prochaine paie est générée
+    expect(generatedWrite().map((t) => iso(t.date))).toEqual(['2026-12-28']);
+  });
+
   describe('leaving pending', () => {
     it('salary planned 28 Nov taken out 1 Dec: date becomes today, closes 30 Nov, opens 1 Dec to 27 Dec, next salary 28 Dec pending once', async () => {
       recurring.findAllByAccount.mockResolvedValue([salaryRecurring]);
