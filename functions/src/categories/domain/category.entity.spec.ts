@@ -11,6 +11,39 @@ describe('Category Entity', () => {
     }).toThrow('Category name is required');
   });
 
+  it('should throw error if name is only whitespace', () => {
+    expect(() =>
+      Category.create({
+        name: '   ',
+        color: '#2ecc71',
+        type: CategoryType.EXPENSE,
+      }),
+    ).toThrow('Category name is required');
+  });
+
+  it('should throw error if type is unknown', () => {
+    expect(() =>
+      Category.create({
+        name: 'Food',
+        color: '#2ecc71',
+        type: 'other' as CategoryType,
+      }),
+    ).toThrow('Invalid category type');
+  });
+
+  it.each(['x#2ecc71', '#2ecc71x', '#2ecc7'])(
+    'should throw error if color %s is not exactly #rrggbb',
+    (color) => {
+      expect(() =>
+        Category.create({
+          name: 'Food',
+          color,
+          type: CategoryType.EXPENSE,
+        }),
+      ).toThrow('Invalid color format (hex required)');
+    },
+  );
+
   it('should throw error if color is invalid hex', () => {
     expect(() => {
       Category.create({
