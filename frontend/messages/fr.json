@@ -374,6 +374,11 @@
     "more_options": "Plus d'options",
     "suggested_category": "Catégorie suggérée automatiquement",
     "form": {
+      "read_receipt": "Lire un ticket",
+      "receipt_reading": "Lecture du ticket…",
+      "receipt_read": "Ticket lu : vérifiez avant d'ajouter.",
+      "receipt_partial": "Ticket lu en partie : complétez les champs vides.",
+      "receipt_unreadable": "Ticket illisible : saisissez à la main.",
       "description_placeholder_transfer": "Virement épargne, Loyer partagé...",
       "description_placeholder_standard": "Loyer, Courses, Salaire...",
       "notes_placeholder": "Un mot sur cette opération (facultatif)",

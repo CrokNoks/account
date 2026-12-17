@@ -12,7 +12,11 @@ import { CategorySelector } from '@/features/categories/ui/category-selector';
 import { useTranslations } from 'next-intl';
 import { useAccounts } from '@/features/accounts/api/use-accounts';
 import { usePredictCategory } from '../api/use-predict-category';
-import { Sparkles } from 'lucide-react';
+import { Camera, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+import { centsToInputString } from '@/shared/lib/format';
+import { parseReceiptText } from '../lib/receipt-reader';
+import { recognizeReceiptText } from '../lib/receipt-ocr';
 import { cn } from '@/lib/utils';
 import { useIsDesktop } from '@/shared/lib/use-is-desktop';
 import { MoreOptions } from './more-options';
@@ -98,6 +102,15 @@ export function TransactionForm({
   const latestDescriptionRef = useRef(description);
   const [suggested, setSuggested] = useState(false);
 
+  // Photo de ticket : ne remplit que les champs encore vides (valeurs courantes lues au retour de la lecture).
+  const [readingReceipt, setReadingReceipt] = useState(false);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
+  const latestRef = useRef({ amount, description });
+  const dateTouchedRef = useRef(!!initialValues?.date);
+  useEffect(() => {
+    latestRef.current = { amount, description };
+  }, [amount, description]);
+
   const chooseCategory = (value: string) => {
     categoryRef.current = value;
     setCategoryId(value);
@@ -124,6 +137,41 @@ export function TransactionForm({
           },
         });
       }, 600);
+    }
+  };
+
+  const applyReceipt = (fields: ReturnType<typeof parseReceiptText>) => {
+    if (fields.amountCents && !latestRef.current.amount.trim()) {
+      const cents = BigInt(fields.amountCents);
+      const locale = document.documentElement.lang || 'fr';
+      if (desktop) {
+        setAmount(centsToInputString(cents, locale));
+      } else {
+        // Mobile : le sens porte le signe, le champ ne contient que la valeur absolue.
+        setAmount(centsToInputString(cents < BigInt(0) ? -cents : cents, locale));
+        setDirection(cents < BigInt(0) ? 'expense' : 'income');
+      }
+    }
+    if (fields.merchant && !latestRef.current.description.trim()) handleDescriptionChange(fields.merchant);
+    if (fields.date && !dateTouchedRef.current) setDate(fields.date);
+    const complete = fields.amountCents && fields.merchant && fields.date;
+    toast.info(t(complete ? 'form.receipt_read' : 'form.receipt_partial'));
+  };
+
+  const handleReceiptFile = async (file: File | undefined) => {
+    if (!file) return;
+    setReadingReceipt(true);
+    try {
+      const fields = parseReceiptText(await recognizeReceiptText(file));
+      if (!fields.amountCents && !fields.date && !fields.merchant) {
+        toast.info(t('form.receipt_unreadable'));
+      } else {
+        applyReceipt(fields);
+      }
+    } catch {
+      toast.info(t('form.receipt_unreadable'));
+    } finally {
+      setReadingReceipt(false);
     }
   };
 
@@ -240,7 +288,10 @@ export function TransactionForm({
         ref={dateInputRef}
         type="date" 
         value={date}
-        onChange={(e) => setDate(e.target.value)}
+        onChange={(e) => {
+          dateTouchedRef.current = true;
+          setDate(e.target.value);
+        }}
         required
         className="h-11"
       />
@@ -354,8 +405,37 @@ export function TransactionForm({
     </Button>
   );
 
+  const receiptButton = (
+    <div>
+      <input
+        ref={receiptInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        data-testid="receipt-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          void handleReceiptFile(file);
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full h-11 gap-2"
+        disabled={readingReceipt || isPending}
+        onClick={() => receiptInputRef.current?.click()}
+      >
+        <Camera className="w-4 h-4" />
+        {readingReceipt ? t('form.receipt_reading') : t('form.read_receipt')}
+      </Button>
+    </div>
+  );
+
   return (
     <form onSubmit={handleFormSubmit} onKeyDown={handleKeyDown} className="space-y-6">
+      {mode === 'standard' && receiptButton}
       {desktop ? (
         <>
           {dateField}

@@ -374,6 +374,11 @@
     "more_options": "More options",
     "suggested_category": "Category suggested automatically",
     "form": {
+      "read_receipt": "Read a receipt",
+      "receipt_reading": "Reading receipt…",
+      "receipt_read": "Receipt read: check before adding.",
+      "receipt_partial": "Receipt partly read: fill in the empty fields.",
+      "receipt_unreadable": "Receipt unreadable: enter it by hand.",
       "description_placeholder_transfer": "Savings transfer, Shared rent...",
       "description_placeholder_standard": "Rent, Groceries, Salary...",
       "notes_placeholder": "A word about this transaction (optional)",
