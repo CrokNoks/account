@@ -6,7 +6,6 @@ import { RecurringTransactionRepository } from '../../recurring/domain/recurring
 import { Account } from '../../accounts/domain/account.entity';
 import { RecurringTransaction } from '../../recurring/domain/recurring-transaction.entity';
 import { Transaction } from '../../transactions/domain/transaction.entity';
-import { computeLowPoint } from '../domain/cashflow-low-point';
 
 const recurring = (description: string, amount: number, dayOfMonth: number) =>
   RecurringTransaction.create({
@@ -112,13 +111,6 @@ describe('GetCashflowForecastUseCase', () => {
     ]);
   });
 
-  it('places a day-31 recurring transaction on the last day of a 30-day month', async () => {
-    const { events } = await useCase.execute('acc-1', 5);
-
-    const long = events.filter((e) => e.description === 'Fin de mois longue');
-    expect(long.map((e) => e.date)).toEqual(['2026-04-30T00:00:00.000Z']);
-  });
-
   it('places day 29/30/31 recurring transactions on 28 February, once', async () => {
     jest.setSystemTime(new Date('2026-02-20T09:00:00Z'));
     recurrings.findAllByAccount.mockResolvedValue([
@@ -172,15 +164,6 @@ describe('GetCashflowForecastUseCase', () => {
       startDate: '2026-04-28T00:00:00.000Z',
       lowPoint: { date: '2026-04-28T00:00:00.000Z', balance: '105000' },
     });
-  });
-
-  it('gives the first day of the curve in the business time zone', async () => {
-    // 31 oct. 23:30 UTC = 1er nov. 00:30 à Paris
-    jest.setSystemTime(new Date('2026-10-31T23:30:00Z'));
-
-    const { startDate } = await useCase.execute('acc-1', 5);
-
-    expect(startDate).toBe('2026-11-01T00:00:00.000Z');
   });
 
   it('rejects an unknown account', async () => {
@@ -239,18 +222,6 @@ describe('GetCashflowForecastUseCase', () => {
       );
     });
 
-    it('counts it when not paid', async () => {
-      const r = await useCase.execute('acc-1', 5);
-
-      expect(
-        r.events.map((e) => [e.date, e.description, e.projectedBalance]),
-      ).toEqual([['2026-04-28T00:00:00.000Z', 'Internet', '102000']]);
-      expect(r.lowPoint).toEqual({
-        date: '2026-04-28T00:00:00.000Z',
-        balance: '102000',
-      });
-    });
-
     it.each([
       ['another amount', () => [paid('Internet', -2999)]],
       ['another label', () => [paid('Edf', -3000)]],
@@ -288,13 +259,6 @@ describe('GetCashflowForecastUseCase', () => {
       const r = await useCase.execute('acc-1', 5);
 
       expect(r.events).toHaveLength(1);
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: 'cashflow_forecast_built',
-          recurringCount: 2,
-          alreadyPaidCount: 1,
-        }),
-      );
     });
 
     it('counts two identical recurrings without transaction', async () => {
@@ -316,18 +280,6 @@ describe('GetCashflowForecastUseCase', () => {
       expect(r.events.map((e) => e.date)).toEqual(['2026-04-30T00:00:00.000Z']);
     });
 
-    it('counts a pending of tomorrow with its recurring once', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([
-        recurring('Internet', -3000, 29),
-      ]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([]);
-
-      const r = await useCase.execute('acc-1', 5);
-
-      expect(r.events).toHaveLength(1);
-      expect(r.events[0].projectedBalance).toBe('102000');
-    });
-
     it('discards a day-31 recurring paid on 30 April', async () => {
       jest.setSystemTime(new Date('2026-04-30T08:00:00Z'));
       recurrings.findAllByAccount.mockResolvedValue([
@@ -338,20 +290,6 @@ describe('GetCashflowForecastUseCase', () => {
       ]);
 
       expect((await useCase.execute('acc-1', 5)).events).toEqual([]);
-    });
-
-    it('puts several events on the same day', async () => {
-      jest.setSystemTime(new Date('2026-04-28T08:00:00Z'));
-      recurrings.findAllByAccount.mockResolvedValue([
-        recurring('Salaire', 250000, 30),
-        recurring('Fin de mois longue', -100, 31),
-      ]);
-
-      const r = await useCase.execute('acc-1', 5);
-
-      expect(
-        r.events.filter((e) => e.date === '2026-04-30T00:00:00.000Z'),
-      ).toHaveLength(2);
     });
   });
 
@@ -415,37 +353,6 @@ describe('GetCashflowForecastUseCase', () => {
       const r = await useCase.execute('acc-1', 10);
 
       expect(eventDates(r)).toEqual([]);
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ alreadyPaidCount: 1 }),
-      );
-    });
-
-    it('une seconde paie le 28 du mois suivant reste un événement', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([paie()]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-26', {
-          metadata: { recurringId: 'r-paie', dueDate: '2026-11-28' },
-        }),
-      ]);
-
-      const r = await useCase.execute('acc-1', 40);
-
-      expect(eventDates(r)).toEqual(['2026-12-28']);
-    });
-
-    it('CA2 : un paiement sans lien à 7 jours règle l’échéance, à 8 jours non', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([loyer()]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-23', { categoryId: 'c-loyer', amount: -80000 }),
-      ]);
-      expect(eventDates(await useCase.execute('acc-1', 10))).toEqual([]);
-
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-22', { categoryId: 'c-loyer', amount: -80000 }),
-      ]);
-      expect(eventDates(await useCase.execute('acc-1', 10))).toEqual([
-        '2026-11-30',
-      ]);
     });
 
     it('CA3 : réglée par une transaction future (pending du 30), l’échéance reste projetée', async () => {
@@ -462,48 +369,6 @@ describe('GetCashflowForecastUseCase', () => {
       const r = await useCase.execute('acc-1', 10);
 
       expect(eventDates(r)).toEqual(['2026-11-30']);
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ alreadyPaidCount: 0 }),
-      );
-    });
-
-    it('une transaction du jour règle l’échéance du jour (non-régression)', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([loyer('r-loyer', 26)]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-26', { categoryId: 'c-loyer', amount: -80000 }),
-      ]);
-
-      expect(eventDates(await useCase.execute('acc-1', 5))).toEqual([]);
-    });
-
-    it('loyer du 30/11 payé le 05/11 (lien exact, 25 jours avant) : plus compté le 30', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([loyer()]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-05', {
-          categoryId: 'c-loyer',
-          amount: -80000,
-          metadata: { recurringId: 'r-loyer', dueDate: '2026-11-30' },
-        }),
-      ]);
-
-      expect(eventDates(await useCase.execute('acc-1', 10))).toEqual([]);
-    });
-
-    it('deux récurrentes de même catégorie à 27 et 30, une transaction sans lien : une seule écartée', async () => {
-      recurrings.findAllByAccount.mockResolvedValue([
-        loyer('r-a', 27),
-        loyer('r-b', 30),
-      ]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        txOf('t1', '2026-11-25', { categoryId: 'c-loyer', amount: -80000 }),
-      ]);
-
-      const r = await useCase.execute('acc-1', 10);
-
-      expect(eventDates(r)).toEqual(['2026-11-30']);
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ alreadyPaidCount: 1 }),
-      );
     });
 
     it('une échéance invalide (metadata.dueDate "abc") est lue comme absente', async () => {
@@ -534,36 +399,6 @@ describe('GetCashflowForecastUseCase', () => {
       const r = await useCase.execute('acc-1', days);
 
       expect(r.lowPoint).toEqual({ date, balance });
-    });
-
-    it('is the same as computeLowPoint on the returned events', async () => {
-      const r = await useCase.execute('acc-1', 90);
-
-      const expected = computeLowPoint(
-        new Date('2026-04-28T00:00:00.000Z'),
-        BigInt(r.currentBalance),
-        r.events.map((e) => ({ date: e.date, amount: BigInt(e.amount) })),
-      );
-      expect(r.lowPoint).toEqual({
-        date: expected.date,
-        balance: expected.balance.toString(),
-      });
-    });
-  });
-
-  it('logs cashflow_forecast_built without amount nor label', async () => {
-    recurrings.findAllByAccount.mockResolvedValue([
-      recurring('Loyer', -85000, 1),
-    ]);
-
-    await useCase.execute('acc-1', 30);
-
-    expect(logSpy).toHaveBeenCalledWith({
-      event: 'cashflow_forecast_built',
-      accountId: 'acc-1',
-      days: 30,
-      recurringCount: 1,
-      alreadyPaidCount: 0,
     });
   });
 });

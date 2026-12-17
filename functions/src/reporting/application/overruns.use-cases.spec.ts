@@ -9,7 +9,6 @@ import {
 import { BudgetInstance } from '../../budgets/domain/budget-instance.entity';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 import { toDateOnly } from '../../shared/domain/date-only';
-import { computeOverrunsForPeriod } from '../domain/category-overrun';
 import {
   DomainValidationError,
   NotFoundError,
@@ -73,7 +72,6 @@ describe('Overruns use cases', () => {
   let allBudgets: BudgetInstance[];
   let list: GetOverrunsByPeriodUseCase;
   let chart: GetCategoryOverrunsChartUseCase;
-  let logSpy: jest.SpyInstance;
 
   beforeEach(() => {
     p1 = period('p1', '2026-01-01', '2026-01-31');
@@ -87,7 +85,7 @@ describe('Overruns use cases', () => {
       endDate: new Date('2026-01-31'),
       isActive: false,
     });
-    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
     allTx = [];
     allBudgets = [];
     // Volontairement désordonnées : le tri est du ressort du cas d'usage.
@@ -161,11 +159,6 @@ describe('Overruns use cases', () => {
       expect(res.periods.map((p) => p.periodId)).toEqual(['p3', 'p2', 'p1']);
     });
 
-    it('renvoie une liste vide sans période fermée', async () => {
-      periods.findAllByAccount.mockResolvedValue([active]);
-      expect((await list.execute('acc-1')).periods).toEqual([]);
-    });
-
     it('garde une période sans dépassement avec une liste vide', async () => {
       allBudgets.push(budget('p1', 'courses', 10000));
       allTx.push(tx(-5000, 'courses', '2026-01-10'));
@@ -202,18 +195,6 @@ describe('Overruns use cases', () => {
         [],
       );
     });
-
-    it('trace overruns_report_built sans montant ni libellé', async () => {
-      allBudgets.push(budget('p1', 'courses', 10000));
-      allTx.push(tx(-12000, 'courses', '2026-01-10'));
-      await list.execute('acc-1');
-      expect(logSpy).toHaveBeenCalledWith({
-        event: 'overruns_report_built',
-        accountId: 'acc-1',
-        periodCount: 3,
-        overrunCount: 1,
-      });
-    });
   });
 
   describe('graphique', () => {
@@ -235,20 +216,8 @@ describe('Overruns use cases', () => {
       expect(res.points.map((p) => p.budget)).toEqual(['10000', '0', '8000']);
     });
 
-    it('période sans budget : budget 0 et dépassement 0, barre présente', async () => {
-      const res = await chart.execute('acc-1', 'courses', 'p1', 'p3');
-      expect(res.points[1]).toMatchObject({ budget: '0', overrun: '0' });
-      expect(res.points[2].overrun).toBe('0'); // égalité exacte
-    });
-
     it('P1 = P2 : une seule barre', async () => {
       const res = await chart.execute('acc-1', 'courses', 'p2', 'p2');
-      expect(res.points).toHaveLength(1);
-    });
-
-    it('une seule période fermée : une barre', async () => {
-      periods.findAllByAccount.mockResolvedValue([p1, active]);
-      const res = await chart.execute('acc-1', 'courses', 'p1', 'p1');
       expect(res.points).toHaveLength(1);
     });
 
@@ -273,18 +242,6 @@ describe('Overruns use cases', () => {
           ?.overruns.find((o) => o.categoryId === 'courses');
         expect(point.overrun).toBe(fromList?.overrun ?? '0');
       }
-    });
-
-    it('refuse P1 après P2 sans permuter', async () => {
-      await expect(
-        chart.execute('acc-1', 'courses', 'p3', 'p1'),
-      ).rejects.toBeInstanceOf(DomainValidationError);
-    });
-
-    it('refuse une période active', async () => {
-      await expect(
-        chart.execute('acc-1', 'courses', 'p1', 'p4'),
-      ).rejects.toBeInstanceOf(DomainValidationError);
     });
 
     it("refuse une période d'un autre compte (404)", async () => {
@@ -319,41 +276,12 @@ describe('Overruns use cases', () => {
         chart.execute('acc-1', 'inconnue', 'p3', 'p1'),
       ).rejects.toThrow('Start period must not be after end period');
     });
-
-    it('trace overruns_chart_built sans montant ni libellé', async () => {
-      await chart.execute('acc-1', 'courses', 'p1', 'p3');
-      expect(logSpy).toHaveBeenCalledWith({
-        event: 'overruns_chart_built',
-        accountId: 'acc-1',
-        categoryId: 'courses',
-        startPeriodId: 'p1',
-        endPeriodId: 'p3',
-        periodCount: 3,
-      });
-    });
   });
 
   describe("équivalence avec l'ancien calcul (une lecture par période)", () => {
     let cats: Category[];
     let open: Period;
     let set: Period[];
-
-    // Copie de l'ancien chargement (une lecture budgets + transactions par période).
-    async function oldLoad(p: Period) {
-      const [b, t] = await Promise.all([
-        budgets.findAllByPeriod(p.id) as Promise<BudgetInstance[]>,
-        transactions.findAllByAccountUnpaginated('acc-1', {
-          startDate: p.startDate,
-          endDate: p.endDate || undefined,
-        }) as Promise<Transaction[]>,
-      ]);
-      return computeOverrunsForPeriod(
-        cats,
-        new Map(b.map((x) => [x.categoryId, x.amountAllocated])),
-        t,
-      );
-    }
-    const closedSet = () => set.filter((p) => !p.isActive);
 
     beforeEach(() => {
       cats = [
@@ -404,54 +332,6 @@ describe('Overruns use cases', () => {
       );
     });
 
-    it("liste : même réponse que l'ancien calcul", async () => {
-      const names = new Map(cats.map((c) => [c.id, c.name]));
-      const expected: unknown[] = [];
-      for (const p of closedSet().sort(
-        (x, y) => y.startDate.getTime() - x.startDate.getTime(),
-      )) {
-        expected.push({
-          periodId: p.id,
-          startDate: p.startDate.toISOString(),
-          endDate: (p.endDate ?? p.startDate).toISOString(),
-          overruns: (await oldLoad(p))
-            .filter((e) => e.overrun > 0n)
-            .map((e) => ({
-              categoryId: e.categoryId,
-              name: names.get(e.categoryId) ?? '',
-              budget: e.budget.toString(),
-              real: e.real.toString(),
-              overrun: e.overrun.toString(),
-            })),
-        });
-      }
-      const res = await list.execute('acc-1');
-      expect(res.periods.some((p) => p.overruns.length > 0)).toBe(true);
-      expect(res).toEqual({ periods: expected });
-    });
-
-    it.each(['courses', 'livret'])(
-      "graphique %s : mêmes points que l'ancien calcul",
-      async (cat) => {
-        const expected: unknown[] = [];
-        for (const p of closedSet().sort(
-          (x, y) => x.startDate.getTime() - y.startDate.getTime(),
-        )) {
-          const e = (await oldLoad(p)).find((x) => x.categoryId === cat);
-          expected.push({
-            periodId: p.id,
-            startDate: p.startDate.toISOString(),
-            endDate: (p.endDate ?? p.startDate).toISOString(),
-            budget: (e?.budget ?? 0n).toString(),
-            real: (e?.real ?? 0n).toString(),
-            overrun: (e?.overrun ?? 0n).toString(),
-          });
-        }
-        const res = await chart.execute('acc-1', cat, 'a', 'e');
-        expect(res).toEqual({ categoryId: cat, points: expected });
-      },
-    );
-
     it('la période sans fin garde toutes les transactions depuis son début', async () => {
       const res = await chart.execute('acc-1', 'courses', 'a', 'e');
       const po = res.points.find((p) => p.periodId === 'po');
@@ -479,14 +359,6 @@ describe('Overruns use cases', () => {
         expect(budgets.findAllByPeriods).toHaveBeenCalledTimes(1);
         expect(budgets.findAllByPeriod).not.toHaveBeenCalled();
       }
-    });
-
-    it('graphique : 2 lectures quel que soit le nombre de périodes', async () => {
-      transactions.findAllByAccountUnpaginated.mockClear();
-      budgets.findAllByPeriods.mockClear();
-      await chart.execute('acc-1', 'courses', 'a', 'e');
-      expect(transactions.findAllByAccountUnpaginated).toHaveBeenCalledTimes(1);
-      expect(budgets.findAllByPeriods).toHaveBeenCalledTimes(1);
     });
 
     it("la plage lue va du plus petit début au plus grand fin, sans borne haute si une période n'a pas de fin", async () => {

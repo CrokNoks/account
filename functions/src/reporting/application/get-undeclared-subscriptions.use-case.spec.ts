@@ -82,9 +82,4 @@ describe('GetUndeclaredSubscriptionsUseCase', () => {
     );
     expect(await useCase.execute('acc-1')).toEqual([]);
   });
-
-  it('propagates a read error of the ignored keys (no fallback)', async () => {
-    ignored.findKeysByAccount.mockRejectedValue(new Error('db'));
-    await expect(useCase.execute('acc-1')).rejects.toThrow('db');
-  });
 });

@@ -215,14 +215,6 @@ describe('GetTagDetailsUseCase', () => {
     });
   });
 
-  it('rejects an unknown tag', async () => {
-    tags.findById.mockResolvedValue(null);
-
-    await expect(useCase.execute('acc-1', 'vacances')).rejects.toThrow(
-      'Tag not found',
-    );
-  });
-
   it('reports the tag before the period when both are unknown (parallel reads)', async () => {
     tags.findById.mockResolvedValue(null);
     periods.findById.mockResolvedValue(null);

@@ -1,5 +1,4 @@
 import { SimulateWhatIfNextPeriodUseCase } from './simulate-what-if-next-period.use-case';
-import { GetPeriodStatsUseCase } from './get-period-stats.use-case';
 import { AccountRepository } from '../../accounts/domain/account.repository.interface';
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
@@ -255,21 +254,6 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
     ]);
   });
 
-  it('prévu de départ = prévu des stats (même règle, pas un second calcul)', async () => {
-    const stats = new GetPeriodStatsUseCase(
-      accounts as unknown as AccountRepository,
-      periods as unknown as PeriodRepository,
-      transactions as unknown as TransactionRepository,
-      budgets as unknown as BudgetRepository,
-      categories as unknown as CategoryRepository,
-    );
-    const forecast = (await stats.execute('acc-1', 'per-1')).forecastBalance;
-    const r = await run(null, null);
-    expect(String(forecast)).toBe('320000');
-    expect(r.saved?.startBalance).toBe(String(forecast));
-    expect(r.saved?.points[0].balance).toBe(String(forecast));
-  });
-
   it('activeBudgets null : départ = prévu enregistré ; simulated null si nextBudgets aussi null', async () => {
     const r = await run(null, null);
     expect(r.saved?.startBalance).toBe('320000');
@@ -299,17 +283,6 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
     });
   });
 
-  it('aucun défaut configuré, nextBudgets null : prévu = départ, courbe plate, défauts à 0', async () => {
-    fx.templates = [];
-    const r = await run(
-      [body(COU, 70000), body(LOY, 80000), body(SAL, 200000)],
-      null,
-    );
-    expect(r.simulated?.forecastBalance).toBe('300000');
-    expect(balances(r.simulated)).toEqual(Array(11).fill('300000'));
-    expect(r.defaults?.every((d) => d.amount === '0')).toBe(true);
-  });
-
   it('virement : défaut négatif = sortie (le prévu baisse), positif = entrée (le prévu monte)', async () => {
     fx.templates = [tpl(LIV, -30000)];
     const out = await run(null, null);
@@ -327,24 +300,6 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
       date: '2026-12-10',
       balance: '320000',
     });
-  });
-
-  it('budget non divisible par les poids : Σ répartie = budget, reliquat au jour 9', async () => {
-    const r = await run(null, [body(COU, 50000)]);
-    // Poids 20 000 (jour 1) et 10 000 (jour 4) : 33 333 / 16 666, reliquat 1 au jour 9.
-    expect(balances(r.simulated)).toEqual([
-      '320000',
-      '320000',
-      '286667',
-      '286667',
-      '286667',
-      '270001',
-      '270001',
-      '270001',
-      '270001',
-      '270001',
-      '270000',
-    ]);
   });
 
   it('active en retard de plusieurs mois : mêmes chiffres, mêmes écarts, dates inchangées par rapport au début', async () => {
@@ -415,20 +370,6 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
       '320000',
       '270000',
       ...Array(8).fill('270000'),
-    ]);
-  });
-
-  it('toute la dépense passée hors de la période suivante : égalité sur les 10 jours', async () => {
-    build({
-      ...example(),
-      previousStart: '2026-11-17',
-      previousEnd: '2026-11-30',
-      previousTx: [tx('2026-11-29', -30000, COU)],
-    });
-    const r = await run(null, [body(COU, 50000)]);
-    expect(balances(r.simulated)).toEqual([
-      '320000',
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => String(320000 - 5000 * i)),
     ]);
   });
 

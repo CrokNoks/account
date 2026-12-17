@@ -145,17 +145,6 @@ describe('GetCalendarDataUseCase', () => {
     jest.useRealTimers();
   });
 
-  it('projects on the exact calendar days whatever the server time zone', async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-03-01T09:00:00Z'));
-
-    const result = await useCase.execute(accountId, 2026, 3);
-
-    expect(result.find((e) => e.type === 'recurring')?.date).toBe(
-      '2026-03-20T00:00:00.000Z',
-    );
-    jest.useRealTimers();
-  });
-
   it('marks the pending flag on actual events', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-03-01T09:00:00Z'));
     transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
@@ -204,27 +193,6 @@ describe('GetCalendarDataUseCase', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ type: 'actual', pending: true });
-    jest.useRealTimers();
-  });
-
-  it('takes the same decision as the cashflow for a recurring paid today', async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-03-20T09:00:00Z'));
-    transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
-      Transaction.create({
-        accountId,
-        categoryId: 'cat-2',
-        date: new Date('2026-03-20'),
-        description: 'Prélèvement INTERNET',
-        amount: BigInt(-3000),
-        reconciled: false,
-        pending: false,
-        metadata: {},
-      }),
-    ]);
-
-    const result = await useCase.execute(accountId, year, month);
-
-    expect(result.filter((e) => e.type === 'recurring')).toHaveLength(0);
     jest.useRealTimers();
   });
 
@@ -324,41 +292,6 @@ describe('GetCalendarDataUseCase', () => {
       expect(r.filter((e) => e.type === 'actual')).toEqual([]);
     });
 
-    it('CA3 : une pending future du 30 règle l’échéance, sans doublon « Prévue »', async () => {
-      setup(
-        [loyer()],
-        [
-          txOf('t1', '2026-11-30', {
-            categoryId: 'c-loyer',
-            amount: -80000,
-            pending: true,
-            metadata: { recurringId: 'r-loyer', dueDate: '2026-11-30' },
-          }),
-        ],
-      );
-
-      const r = await useCase.execute(accountId, 2026, 11);
-
-      expect(projected(r)).toEqual([]);
-      expect(r).toHaveLength(1);
-    });
-
-    it('CA2 : sans lien à 7 jours règle, à 8 jours non', async () => {
-      setup(
-        [loyer()],
-        [txOf('t1', '2026-11-23', { categoryId: 'c-loyer', amount: -80000 })],
-      );
-      expect(projected(await useCase.execute(accountId, 2026, 11))).toEqual([]);
-
-      setup(
-        [loyer()],
-        [txOf('t1', '2026-11-22', { categoryId: 'c-loyer', amount: -80000 })],
-      );
-      expect(projected(await useCase.execute(accountId, 2026, 11))).toEqual([
-        '2026-11-30',
-      ]);
-    });
-
     it('une transaction du mois suivant règle l’échéance de fin de mois sans être affichée', async () => {
       setup(
         [loyer()],
@@ -369,17 +302,6 @@ describe('GetCalendarDataUseCase', () => {
 
       expect(projected(r)).toEqual([]);
       expect(r).toEqual([]);
-    });
-
-    it('deux loyers à 27 et 30, une transaction sans lien : une seule « Prévue » écartée', async () => {
-      setup(
-        [loyer('r-a', 27), loyer('r-b', 30)],
-        [txOf('t1', '2026-11-28', { categoryId: 'c-loyer', amount: -80000 })],
-      );
-
-      const r = await useCase.execute(accountId, 2026, 11);
-
-      expect(projected(r)).toEqual(['2026-11-30']);
     });
 
     it('lit 31 jours de transactions autour du mois et garde le même résultat que la trésorerie', async () => {

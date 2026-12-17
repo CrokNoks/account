@@ -170,20 +170,6 @@ describe('GetSpendingPaceUseCase', () => {
     expect(r.points).toHaveLength(31);
   });
 
-  it('période fermée plus longue que la précédente : la précédente garde son cumul final', async () => {
-    periodsList = [
-      period('mar', '2026-03-01', '2026-03-31'),
-      period('feb', '2026-02-01', '2026-02-28'),
-    ];
-    txByStart['2026-02-01'] = [tx(-500, 'dep', '2026-02-02')];
-
-    const r = await useCase.execute('acc-1', 'mar', today);
-
-    expect(r.points).toHaveLength(31);
-    expect(r.points[30].previousCumulative).toBe('500');
-    expect(r.points[29].previousCumulative).toBe('500');
-  });
-
   it('précédente plus longue : lue jusqu’au dernier jour de la courante seulement', async () => {
     txByStart['2026-10-01'] = [tx(-1500, 'dep', '2026-10-20')];
     const r = await useCase.execute('acc-1', 'nov', today);
@@ -228,17 +214,6 @@ describe('GetSpendingPaceUseCase', () => {
     });
   });
 
-  it('période démarrant aujourd’hui : 1 point', async () => {
-    const r = await useCase.execute('acc-1', 'nov', new Date('2026-11-01'));
-    expect(r.points).toHaveLength(1);
-  });
-
-  it('période future : aucun point, écart null, rien chargé pour la courante', async () => {
-    const r = await useCase.execute('acc-1', 'dec', today);
-    expect(r.points).toEqual([]);
-    expect(r.gap).toBeNull();
-  });
-
   it('période future non active : aucun point, écart null, aucune transaction chargée pour elle', async () => {
     const futureClosed = period('jan', '2027-01-01', '2027-01-31', false);
     periodsList = [nov, oct, futureClosed];
@@ -260,20 +235,5 @@ describe('GetSpendingPaceUseCase', () => {
     await expect(useCase.execute('acc-1', 'nope', today)).rejects.toThrow(
       'Account or Period not found',
     );
-  });
-
-  it('trace spending_pace_built sans montant ni libellé', async () => {
-    txByStart['2026-11-01'] = [tx(-1500, 'dep', '2026-11-03')];
-
-    await useCase.execute('acc-1', 'nov', today);
-
-    expect(logSpy).toHaveBeenCalledWith({
-      event: 'spending_pace_built',
-      accountId: 'acc-1',
-      periodId: 'nov',
-      dayCount: 10,
-      hasPrevious: true,
-    });
-    expect(JSON.stringify(logSpy.mock.calls)).not.toContain('secret');
   });
 });

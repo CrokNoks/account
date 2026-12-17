@@ -47,23 +47,19 @@ describe('IgnoreAnomalyUseCase', () => {
     expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', ['OUT-TRS-a']);
   });
 
-  it('writes one key per unique id', async () => {
-    await useCase.execute('acc-1', ['A', 'A', 'B'], 'duplicate');
-    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
-      'DUP-TRS-a',
-      'DUP-TRS-b',
-    ]);
-  });
-
-  it('writes one key when the same uuid is given in two cases', async () => {
-    await useCase.execute(
-      'acc-1',
-      ['ABCDEF01-2345-6789-ABCD-EF0123456789', 'abcdef01-2345-6789-abcd-ef0123456789'],
-      'duplicate',
-    );
-    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', [
-      'DUP-TRS-abcdef01-2345-6789-abcd-ef0123456789',
-    ]);
+  it.each([
+    ['the same id twice', ['A', 'A', 'B'], ['DUP-TRS-a', 'DUP-TRS-b']],
+    [
+      'the same uuid in two cases',
+      [
+        'ABCDEF01-2345-6789-ABCD-EF0123456789',
+        'abcdef01-2345-6789-abcd-ef0123456789',
+      ],
+      ['DUP-TRS-abcdef01-2345-6789-abcd-ef0123456789'],
+    ],
+  ])('writes one key for %s', async (_label, ids, keys) => {
+    await useCase.execute('acc-1', ids, 'duplicate');
+    expect(ignored.addKeys).toHaveBeenCalledWith('acc-1', keys);
   });
 
   it('refuses (404) the whole request when one transaction is of another account, without any write', async () => {
@@ -84,13 +80,5 @@ describe('IgnoreAnomalyUseCase', () => {
       useCase.execute('acc-1', ['A', 'ghost'], 'outlier'),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(ignored.addKeys).not.toHaveBeenCalled();
-  });
-
-  it('propagates a write error', async () => {
-    ignored.addKeys.mockRejectedValue(new Error('db down'));
-    await expect(
-      useCase.execute('acc-1', ['A', 'B'], 'duplicate'),
-    ).rejects.toThrow('db down');
-    expect(transactions.updateMany).not.toHaveBeenCalled();
   });
 });

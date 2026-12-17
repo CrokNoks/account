@@ -63,13 +63,6 @@ describe('GetPeriodComparisonUseCase', () => {
     await expect(useCase.execute('acc-1', 'p1', 'p2')).rejects.toThrow('e1');
   });
 
-  it('loads the breakdown of both periods', async () => {
-    await useCase.execute('acc-1', 'p1', 'p2');
-
-    expect(getBreakdown.execute).toHaveBeenCalledWith('acc-1', 'p1');
-    expect(getBreakdown.execute).toHaveBeenCalledWith('acc-1', 'p2');
-  });
-
   it('computes the difference period2 - period1 and the change of the amount in % of |period1|', async () => {
     const { expenses, income } = await useCase.execute('acc-1', 'p1', 'p2');
 

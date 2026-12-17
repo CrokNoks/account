@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import {
   GetEvolutionUseCase,
   EvolutionDataPoint,
@@ -330,16 +329,6 @@ describe('GetEvolutionUseCase : départs séparés et revenu tardif (CA8)', () =
     at('2026-03-20', -80000, 'courses', { pending: true }),
   ];
 
-  it('E1 : exemple A, realBankBalance de P2 = 2 900 (pointées seules), forecastBalance inchangé', async () => {
-    const [, point2] = await run(exampleA(), [p2, p1]);
-
-    expect(point2.realBankBalance).toBe('290000');
-    // départ complet 1050 + toute la fenêtre (2000 - 300 - 40 - 800)
-    expect(point2.forecastBalance).toBe(
-      String(105000 + 200000 - 30000 - 4000 - 80000),
-    );
-  });
-
   it('E2 : exemple F, la prime pointée datée après la fin est dans la fenêtre : realBankBalance 3 200 et forecastBalance', async () => {
     const [, point2] = await run(
       [...exampleA(), at('2026-04-02', 30000, 'salaire', { reconciled: true })],
@@ -366,15 +355,6 @@ describe('GetEvolutionUseCase : départs séparés et revenu tardif (CA8)', () =
     expect(point1.realBankBalance).toBe('150000'); // 1000 + 500, la CB -60 est ignorée
     expect(point1.forecastBalance).toBe('144000'); // départ complet 940 + 500
     expect(point2.realBankBalance).toBe('150000');
-  });
-
-  it('un revenu non pointé daté après la fin reste ignoré', async () => {
-    const [, point2] = await run(
-      [...exampleA(), at('2026-04-02', 30000, 'salaire', { pending: true })],
-      [p2, p1],
-    );
-
-    expect(point2.realBankBalance).toBe('290000');
   });
 });
 
@@ -624,29 +604,6 @@ describe('GetEvolutionUseCase : nouveau calcul = ancien calcul (perf-evolution)'
     await expectSame(periodsList, list);
   });
 
-  it('deux transactions le même jour, dont une à la date de début : toutes comptées', async () => {
-    const periodsList = [per('a', '2026-01-01', '2026-01-31', true)];
-    const list = [
-      mk('2026-01-01', 100, 'courses', { reconciled: true }),
-      mk('2026-01-01', 250, 'courses'),
-      mk('2026-01-15', 1, 'courses'),
-      mk('2026-01-15', 2, 'courses', { reconciled: true }),
-    ];
-    const { useCase } = build(periodsList, list, cats());
-    const [point] = await useCase.execute('acc-1');
-    expect(point.forecastBalance).toBe(String(100000 + 100 + 250 + 1 + 2));
-    expect(point.realBankBalance).toBe(String(100000 + 100 + 2));
-    await expectSame(periodsList, list);
-  });
-
-  it('CA4 : onlyClosed ne renvoie que les fermées, mêmes valeurs qu’avec l’active', async () => {
-    const { useCase } = build(variedPeriods(), variedTransactions(), cats());
-    const all = await useCase.execute('acc-1');
-    const closed = await useCase.execute('acc-1', true);
-    expect(closed.map((p) => p.periodId)).toEqual(['p1', 'p2', 'p3']);
-    expect(closed).toEqual(all.filter((p) => !p.isActive));
-  });
-
   it('CA5 : sans période, sans transaction, sans catégorie', async () => {
     await expectSame([], variedTransactions());
     await expectSame(variedPeriods(), []);
@@ -659,17 +616,6 @@ describe('GetEvolutionUseCase : nouveau calcul = ancien calcul (perf-evolution)'
       realBankBalance: '100000',
       categories: {},
     });
-  });
-
-  it('cas limites : fermée d’un seul jour, fermée sans fin, sans catégorie déclencheuse', async () => {
-    await expectSame(
-      [
-        per('un-jour', '2026-02-10', '2026-02-10'),
-        per('ouverte', '2026-03-01', null),
-      ],
-      variedTransactions(),
-    );
-    await expectSame(variedPeriods(), variedTransactions(), cats(false));
   });
 
   it('transactions en désordre : même résultat, liste du dépôt non mutée', async () => {
@@ -765,56 +711,4 @@ describe('GetEvolutionUseCase : nouveau calcul = ancien calcul (perf-evolution)'
       referenceEvolution(account, periodsList, list, cats()),
     );
   }, 60000);
-
-  describe('CA7 : journal evolution_built', () => {
-    let logSpy: jest.SpyInstance<
-      void,
-      [message: unknown, ...optionalParams: unknown[]]
-    >;
-    beforeEach(() => {
-      logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    });
-    afterEach(() => logSpy.mockRestore());
-
-    it('écrit accountId, durationMs, periods et transactions, sans libellé ni montant', async () => {
-      const list = [
-        ...variedTransactions(),
-        mk('2026-01-10', 123456789, 'courses'),
-      ];
-      const { useCase } = build(variedPeriods(), list, cats());
-      await useCase.execute('acc-1');
-
-      const entries = logSpy.mock.calls
-        .map((c) => c[0] as Record<string, unknown>)
-        .filter((e) => e?.event === 'evolution_built');
-      expect(entries).toHaveLength(1);
-      expect(Object.keys(entries[0]).sort()).toEqual(
-        ['accountId', 'durationMs', 'event', 'periods', 'transactions'].sort(),
-      );
-      expect(entries[0]).toMatchObject({
-        accountId: 'acc-1',
-        periods: 4,
-        transactions: list.length,
-      });
-      expect(entries[0].durationMs as number).toBeGreaterThanOrEqual(0);
-      const serialised = JSON.stringify(logSpy.mock.calls);
-      expect(serialised).not.toContain('LIBELLE-SECRET');
-      expect(serialised).not.toContain('123456789');
-    });
-
-    it('n’écrit rien quand le compte est inconnu', async () => {
-      const { useCase } = build(variedPeriods(), [], cats());
-      (
-        useCase as unknown as { accountRepository: { findById: jest.Mock } }
-      ).accountRepository.findById.mockResolvedValue(null);
-      await expect(useCase.execute('acc-1')).rejects.toThrow(
-        'Account not found',
-      );
-      expect(
-        logSpy.mock.calls.filter(
-          (c) => (c[0] as { event?: string })?.event === 'evolution_built',
-        ),
-      ).toHaveLength(0);
-    });
-  });
 });

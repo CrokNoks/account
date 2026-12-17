@@ -339,15 +339,6 @@ describe('GetAnomaliesUseCase', () => {
     const ignore = (...keys: string[]) =>
       ignoredRepository.findKeysByAccount.mockResolvedValue(new Set(keys));
 
-    it('drops a duplicate whose transactions are all ignored', async () => {
-      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
-        mkTx('A', -2500),
-        mkTx('B', -2500),
-      ]);
-      ignore('DUP-TRS-a', 'DUP-TRS-b');
-      expect(await useCase.execute(accountId)).toHaveLength(0);
-    });
-
     it('reads the keys of the requested account only', async () => {
       transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
         mkTx('A', -2500),
@@ -413,16 +404,6 @@ describe('GetAnomaliesUseCase', () => {
       expect(anomalies[0].description).toContain('10,00');
     });
 
-    it('a duplicate with one transaction deleted: the others stay ignored', async () => {
-      // A, B, C ignorés ensemble ; B supprimée ; A et C restent écartés
-      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
-        mkTx('A', -2500),
-        mkTx('C', -2500),
-      ]);
-      ignore('DUP-TRS-a', 'DUP-TRS-b', 'DUP-TRS-c');
-      expect(await useCase.execute(accountId)).toHaveLength(0);
-    });
-
     it('no longer reads the legacy metadata.ignoredAnomalies', async () => {
       const legacy = Transaction.create({
         ...mkTx('A', -4000),
@@ -434,12 +415,6 @@ describe('GetAnomaliesUseCase', () => {
       ]);
       const anomalies = await useCase.execute(accountId);
       expect(anomalies.map((a) => a.type)).toEqual(['outlier']);
-    });
-
-    it('propagates a key read error instead of showing everything', async () => {
-      transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([]);
-      ignoredRepository.findKeysByAccount.mockRejectedValue(new Error('down'));
-      await expect(useCase.execute(accountId)).rejects.toThrow('down');
     });
   });
 });

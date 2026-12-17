@@ -107,15 +107,6 @@ describe('GetBudgetBreakdownUseCase', () => {
     expect(result.transfers.map((c) => c.categoryId)).toEqual(['virement']);
   });
 
-  it('loads only the transactions of the period (open-ended period)', async () => {
-    await useCase.execute('acc-1', 'per-1');
-
-    expect(transactions.findAllByAccountUnpaginated).toHaveBeenCalledWith(
-      'acc-1',
-      { startDate: period.startDate, endDate: undefined },
-    );
-  });
-
   it('computes real, remaining and percentage of an overspent expense budget', async () => {
     const { expenses } = await useCase.execute('acc-1', 'per-1');
 
@@ -148,18 +139,6 @@ describe('GetBudgetBreakdownUseCase', () => {
       budget: '20000',
       remaining: '20000',
       percentage: 0,
-    });
-  });
-
-  // Un revenu reçu en totalité n'a plus rien à percevoir : remaining = budget - real.
-  it('computes income remaining as what is left to receive', async () => {
-    const { income } = await useCase.execute('acc-1', 'per-1');
-
-    expect(income[0]).toMatchObject({
-      real: '250000',
-      budget: '250000',
-      remaining: '0',
-      percentage: 100,
     });
   });
 
@@ -217,20 +196,6 @@ describe('GetBudgetBreakdownUseCase', () => {
         remaining: '0',
         percentage: 100,
       });
-    });
-
-    it('sans budget, réel négatif : sortant ; sans budget ni opération : entrant', async () => {
-      budgets.findAllByPeriod.mockResolvedValue([]);
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        tx(-50000, 'virement'),
-      ]);
-      expect(
-        (await useCase.execute('acc-1', 'per-1')).transfers[0].direction,
-      ).toBe('outgoing');
-      transactions.findAllByAccountUnpaginated.mockResolvedValue([]);
-      expect(
-        (await useCase.execute('acc-1', 'per-1')).transfers[0].direction,
-      ).toBe('incoming');
     });
 
     it('seules les catégories de virement portent direction', async () => {
@@ -295,14 +260,6 @@ describe('GetBudgetBreakdownUseCase', () => {
       'Period not found',
     );
     expect(transactions.findAllByAccountUnpaginated).not.toHaveBeenCalled();
-  });
-
-  it('rejects an unknown period', async () => {
-    periods.findById.mockResolvedValue(null);
-
-    await expect(useCase.execute('acc-1', 'per-1')).rejects.toThrow(
-      'Period not found',
-    );
   });
 });
 

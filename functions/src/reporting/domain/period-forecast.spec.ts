@@ -354,11 +354,6 @@ describe('computePeriodForecast', () => {
       expect(f.plannedExpensesExTransfers).toBe(B(0));
     });
   });
-
-  describe('invariant : forecast = start + window total + expected - remaining (grille)', () => {
-    const grid = [-60000, -5000, 0, 3000, 40000];
-    const budgetsGrid = [0, 2000, -30000, 50000];
-  });
 });
 
 describe('computePeriodForecast — remainingByCategory (détail du budget restant)', () => {

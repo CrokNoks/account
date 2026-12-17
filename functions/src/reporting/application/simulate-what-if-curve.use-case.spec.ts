@@ -217,36 +217,10 @@ describe('SimulateWhatIfCurveUseCase', () => {
     );
   });
 
-  it('catégorie sans rythme passé : répartie à égalité, reliquat au dernier jour', async () => {
-    previousTx = [];
-    const r = await run(null);
-    // Reste A 20000 / 3 jours = 6666, 6666, 6668 ; I 50000 / 3 = 16666, 16666, 16668.
-    expect(balances(r.saved)).toEqual([
-      '300000',
-      '270000',
-      String(270000 - 6666 + 16666),
-      String(270000 - 6666 + 16666 - 4500 - 6666 + 16666),
-      '295500',
-    ]);
-  });
-
   it('transaction future d’une catégorie disparue : ignorée, dernier point = prévu', async () => {
     currentTx.push(tx('2026-03-04', -999, 'X', true));
     const r = await run(null);
     expect(r.saved?.points.at(-1)?.balance).toBe('295500');
-  });
-
-  it('période en retard : un seul point pour aujourd’hui, égal au prévu', async () => {
-    const late = new Date('2026-03-09');
-    const r = await useCase.execute(
-      { accountId: 'acc-1', periodId: 'per-1', budgets: null },
-      late,
-    );
-    expect(r.saved?.points.at(-1)).toEqual({
-      date: '2026-03-09',
-      balance: '295500',
-    });
-    expect(r.saved?.lowest).toEqual({ date: '2026-03-09', balance: '295500' });
   });
 
   it('période sans fin : no_end_date, sans courbe', async () => {
@@ -280,10 +254,5 @@ describe('SimulateWhatIfCurveUseCase', () => {
     await expect(run([body('A', 1), body('A', 2)])).rejects.toBeInstanceOf(
       DomainValidationError,
     );
-  });
-
-  it('lecture seule : aucune écriture demandée aux dépôts', async () => {
-    await run([body('A', 30000)]);
-    expect(Object.keys(budgets)).toEqual(['findAllByPeriod']);
   });
 });

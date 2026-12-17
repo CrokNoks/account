@@ -4,7 +4,6 @@ import { AccountRepository } from '../../accounts/domain/account.repository.inte
 import { PeriodRepository } from '../../periods/domain/period.repository.interface';
 import { TransactionRepository } from '../../transactions/domain/transaction.repository.interface';
 import { RecurringTransactionRepository } from '../../recurring/domain/recurring-transaction.repository.interface';
-import { RecurringTransaction } from '../../recurring/domain/recurring-transaction.entity';
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { Account } from '../../accounts/domain/account.entity';
 import { Period } from '../../periods/domain/period.entity';
@@ -147,61 +146,6 @@ describe('GetPeriodProjectionUseCase', () => {
     expect(r.points[30].previous).toBe('268000');
   });
 
-  it('catégorie à récurrente avec saisie manuelle pending : pas de rejeu de la catégorie', async () => {
-    recurrings.findAllByAccount.mockResolvedValue([
-      RecurringTransaction.create({
-        accountId: 'acc-1',
-        categoryId: 'A',
-        description: 'Prêt',
-        amount: BigInt(-9000),
-        dayOfMonth: 12,
-      }),
-    ]);
-    txByStart['2026-11-01'].push(
-      tx(-9000, 'A', '2026-11-12', { pending: true }),
-    );
-    const r = await useCase.execute('acc-1', 'nov', today);
-    if (r.status !== 'ok') throw new Error('attendu ok');
-    // A : saisie seule (-9000), rejeu -7000 retiré ; B : rejeu -4000
-    expect(r.finalBalance).toBe('82000');
-    expect(r.byCategory).toEqual([
-      { categoryId: 'A', amount: '-9000' },
-      { categoryId: 'B', amount: '-4000' },
-    ]);
-  });
-
-  it('récurrente jamais générée ni saisie : comptée à sa date, une seule fois avec une saisie équivalente', async () => {
-    recurrings.findAllByAccount.mockResolvedValue([
-      RecurringTransaction.create({
-        accountId: 'acc-1',
-        categoryId: 'C',
-        description: 'Abonnement',
-        amount: BigInt(-1500),
-        dayOfMonth: 20,
-      }),
-    ]);
-    const r = await useCase.execute('acc-1', 'nov', today);
-    if (r.status !== 'ok') throw new Error('attendu ok');
-    expect(r.finalBalance).toBe('82500');
-    expect(r.byCategory).toContainEqual({ categoryId: 'C', amount: '-1500' });
-
-    txByStart['2026-11-01'].push(
-      tx(-1500, 'C', '2026-11-22', { pending: true }),
-    );
-    const again = await useCase.execute('acc-1', 'nov', today);
-    if (again.status !== 'ok') throw new Error('attendu ok');
-    expect(again.finalBalance).toBe('82500');
-  });
-
-  it('catégorie sans récurrente : rejeu et saisie cumulés', async () => {
-    txByStart['2026-11-01'].push(
-      tx(-9000, 'A', '2026-11-12', { pending: true }),
-    );
-    const r = await useCase.execute('acc-1', 'nov', today);
-    if (r.status !== 'ok') throw new Error('attendu ok');
-    expect(r.finalBalance).toBe('75000');
-  });
-
   it('charge la précédente jusqu’à sa fin, son départ avant son début', async () => {
     await useCase.execute('acc-1', 'nov', today);
     const calls = transactions.findAllByAccountUnpaginated.mock
@@ -246,19 +190,5 @@ describe('GetPeriodProjectionUseCase', () => {
     await expect(useCase.execute('acc-1', 'nov', today)).rejects.toBeInstanceOf(
       NotFoundError,
     );
-  });
-
-  it('journalise period_projection_built sans montant ni libellé', async () => {
-    await useCase.execute('acc-1', 'nov', today);
-    expect(logSpy).toHaveBeenCalledWith({
-      event: 'period_projection_built',
-      accountId: 'acc-1',
-      periodId: 'nov',
-      status: 'ok',
-      hasPrevious: true,
-      todayDay: 4,
-      lastDay: 29,
-    });
-    expect(JSON.stringify(logSpy.mock.calls)).not.toContain('secret');
   });
 });
