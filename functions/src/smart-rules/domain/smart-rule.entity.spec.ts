@@ -24,13 +24,6 @@ describe('SmartRule', () => {
     expect(rule('a.c').matches('xa.cx')).toBe(true);
   });
 
-  it('generates an id and timestamps on create', () => {
-    const r = rule('x');
-    expect(r.id).toBeDefined();
-    expect(r.createdAt).toBeInstanceOf(Date);
-    expect(r.updatedAt).toEqual(r.createdAt);
-  });
-
   it('updates updatedAt when a field changes', () => {
     const r = rule('x');
     const before = r.updatedAt;

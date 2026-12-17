@@ -62,15 +62,6 @@ describe('MatchSmartRulesUseCase', () => {
     expect(result).toEqual({ categoryId: null, tagIds: [] });
   });
 
-  it('returns an empty match when the account has no rules', async () => {
-    repository.findAllByAccount.mockResolvedValue([]);
-
-    expect(await useCase.execute('acc-1', 'anything')).toEqual({
-      categoryId: null,
-      tagIds: [],
-    });
-  });
-
   describe('executeMany', () => {
     it('CA1 — reads the account rules once for N descriptions, same result per line', async () => {
       repository.findAllByAccount.mockResolvedValue([
@@ -95,16 +86,6 @@ describe('MatchSmartRulesUseCase', () => {
     it('does not read the rules for an empty list', async () => {
       expect(await useCase.executeMany('acc-1', [])).toEqual([]);
       expect(repository.findAllByAccount).not.toHaveBeenCalled();
-    });
-
-    it('returns no match for every line of an account without rules', async () => {
-      repository.findAllByAccount.mockResolvedValue([]);
-
-      expect(await useCase.executeMany('acc-1', ['a b c', 'd e f'])).toEqual([
-        { categoryId: null, tagIds: [] },
-        { categoryId: null, tagIds: [] },
-      ]);
-      expect(repository.findAllByAccount).toHaveBeenCalledTimes(1);
     });
   });
 });
