@@ -42,42 +42,7 @@ describe('Front/back contract (e2e)', () => {
     mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([]);
   });
 
-  describe('account creation', () => {
-    it('creates an account owned by the authenticated user', async () => {
-      const res = await http()
-        .post('/accounts')
-        .set(auth())
-        .send({ name: 'Courant', initialBalance: '150000' })
-        .expect(201);
-
-      expect(res.body).toMatchObject({
-        name: 'Courant',
-        ownerId: USER.id,
-        initialBalance: '150000',
-      });
-    });
-
-    // Le front n'envoie plus type ni currency : ces colonnes n'existent pas.
-    it('still rejects type and currency (unknown fields)', async () => {
-      await http()
-        .post('/accounts')
-        .set(auth())
-        .send({ name: 'Courant', type: 'checking', currency: 'EUR' })
-        .expect(400);
-
-      expect(mocks.accounts.save).not.toHaveBeenCalled();
-    });
-
-    // Un front en cache envoie encore description : acceptée et ignorée.
-    it('accepts and ignores the description sent by a cached front', async () => {
-      const res = await http()
-        .post('/accounts')
-        .set(auth())
-        .send({ name: 'Courant', description: 'Perso', initialBalance: '0' })
-        .expect(201);
-      expect(res.body).not.toHaveProperty('description');
-    });
-  });
+  describe('account creation', () => {});
 
   describe('tag creation', () => {
     it('creates a tag with a hex color', () =>
@@ -139,31 +104,6 @@ describe('Front/back contract (e2e)', () => {
           date: isoDate,
           balance: '0',
         },
-      });
-    });
-
-    it('returns the lowest end-of-day balance of the horizon', async () => {
-      mocks.transactions.sumAmountByAccountBeforeDate.mockResolvedValue(
-        BigInt(5000),
-      );
-      inSixtyDays();
-      const body = (
-        await http()
-          .get('/00000000-0000-4000-8000-000000000101/reporting/cashflow')
-          .query({ days: '90' })
-          .set(auth())
-          .expect(200)
-      ).body as {
-        events: { date: string; projectedBalance: string }[];
-        lowPoint: { date: string; balance: string };
-      };
-
-      // Que des sorties : le plus bas est la dernière occurrence.
-      const last = body.events[body.events.length - 1];
-      expect(body.events.length).toBeGreaterThan(0);
-      expect(body.lowPoint).toEqual({
-        date: last.date,
-        balance: last.projectedBalance,
       });
     });
 

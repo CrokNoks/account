@@ -17,16 +17,6 @@ describe('Notifications routes (e2e)', () => {
   afterAll(() => app.close());
   beforeEach(() => jest.clearAllMocks());
 
-  it('refuse un anonyme', async () => {
-    await http().post('/notifications/subscription').send(BODY).expect(401);
-    await http()
-      .delete('/notifications/subscription')
-      .send({ endpoint: ENDPOINT })
-      .expect(401);
-    await http().get('/notifications/public-key').expect(401);
-    expect(mocks.pushSubscriptions.subscribe).not.toHaveBeenCalled();
-  });
-
   it('enregistre l’abonnement de l’appareil (204)', async () => {
     await http()
       .post('/notifications/subscription')

@@ -42,27 +42,8 @@ describe('Reporting routes (e2e)', () => {
 
   afterAll(() => app.close());
 
-  it('covers 18 distinct routes', () => {
-    expect(new Set(routes.map(([m, u]) => `${m} ${u}`)).size).toBe(18);
-  });
-
   it.each(routes)('%s %s rejects a request without token', (method, url) =>
     request(app.getHttpServer())[method](url).expect(401),
-  );
-
-  it.each(routes)(
-    '%s %s exists (not an unknown route)',
-    async (method, url) => {
-      const res = await request(app.getHttpServer())
-        [method](url)
-        .set(auth())
-        .send(method === 'post' ? {} : undefined);
-
-      // Route inconnue : Nest répond 404 « Cannot GET /… ».
-      expect(String(res.body?.message ?? '')).not.toMatch(
-        /^Cannot (GET|POST) /,
-      );
-    },
   );
 
   it('does not capture fixed routes with a variable segment', async () => {

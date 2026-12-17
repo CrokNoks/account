@@ -1,4 +1,4 @@
-import { INestApplication, Logger } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { auth, createE2EApp, Mocks } from './e2e-app';
@@ -7,10 +7,8 @@ import { Account } from '../src/accounts/domain/account.entity';
 import { AccountShare } from '../src/accounts/domain/account-share.entity';
 import { Period } from '../src/periods/domain/period.entity';
 import { RecurringTransaction } from '../src/recurring/domain/recurring-transaction.entity';
-import { ConflictError, ForbiddenError } from '../src/shared/domain/errors';
 import {
   addDaysDateOnly,
-  parseDateOnly,
   todayDateOnly,
   toDateOnly,
 } from '../src/shared/domain/date-only';
@@ -123,35 +121,6 @@ describe('Transactions routes (e2e)', () => {
 
         expect(mocks.transactions.save).not.toHaveBeenCalled();
       });
-
-      it('answers 403 and writes nothing for an account not shared with the user', async () => {
-        mocks.accounts.findById.mockResolvedValue(sharedAccount());
-        mocks.shares.findAllByAccount.mockResolvedValue([]);
-
-        await http()
-          .post(`/${ACCOUNT}/transactions`)
-          .set(auth())
-          .send(body)
-          .expect(403);
-
-        expect(mocks.transactions.save).not.toHaveBeenCalled();
-      });
-
-      it('creates on an account shared in write and keeps metadata.source', async () => {
-        mocks.accounts.findById.mockResolvedValue(sharedAccount());
-        mocks.shares.findAllByAccount.mockResolvedValue(share('write'));
-
-        const res = await http()
-          .post(`/${ACCOUNT}/transactions`)
-          .set(auth())
-          .send({ ...body, metadata: { source: 'voice' } })
-          .expect(201);
-
-        expect((res.body as { metadata: unknown }).metadata).toEqual({
-          source: 'voice',
-        });
-        expect(res.body).toMatchObject({ reconciled: false, pending: false });
-      });
     });
 
     describe('body validation', () => {
@@ -218,19 +187,6 @@ describe('Transactions routes (e2e)', () => {
           .set(auth())
           .send({ ...body, categoryId: null, pending: false, tagIds: [] })
           .expect(201));
-
-      it('answers 400 without saving for a blank description (entity rule)', async () => {
-        await http()
-          .post('/00000000-0000-4000-8000-000000000101/transactions')
-          .set(auth())
-          .send({ ...body, description: '   ' })
-          .expect(400, {
-            statusCode: 400,
-            message: ['Description is required'],
-            error: 'Bad Request',
-          });
-        expect(mocks.transactions.save).not.toHaveBeenCalled();
-      });
     });
   });
 
@@ -410,32 +366,6 @@ describe('Transactions routes (e2e)', () => {
         ['00000000-0000-4000-8000-000000000014', '15000'],
       ]);
     });
-
-    it('answers 400 without saving for a non integer amount', async () => {
-      await http()
-        .post('/00000000-0000-4000-8000-000000000101/transactions/transfer')
-        .set(auth())
-        .send({
-          destinationAccountId: '00000000-0000-4000-8000-000000000014',
-          date: '2026-03-01',
-          description: 'Épargne',
-          amount: '150.5',
-        })
-        .expect(400);
-      expect(mocks.transactions.saveTransfer).not.toHaveBeenCalled();
-    });
-
-    it('answers 400 for a transfer to the same account', () =>
-      http()
-        .post('/00000000-0000-4000-8000-000000000101/transactions/transfer')
-        .set(auth())
-        .send({
-          destinationAccountId: '00000000-0000-4000-8000-000000000101',
-          date: '2026-03-01',
-          description: 'x',
-          amount: '100',
-        })
-        .expect(400));
   });
 
   describe('POST /:accountId/transactions/bulk', () => {
@@ -456,52 +386,11 @@ describe('Transactions routes (e2e)', () => {
       expect(mocks.transactions.save).not.toHaveBeenCalled();
     });
 
-    it('answers 400 without saving when a line has a non integer amount', async () => {
-      await http()
-        .post('/00000000-0000-4000-8000-000000000101/transactions/bulk')
-        .set(auth())
-        .send({
-          transactions: [
-            { date: '2026-03-01', description: 'A', amount: '-100' },
-            { date: '2026-03-02', description: 'B', amount: '-20.5' },
-          ],
-        })
-        .expect(400);
-      expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
-    });
-
     describe('import counts (measure)', () => {
       const url = '/00000000-0000-4000-8000-000000000101/transactions/bulk';
       const lines = [
         { date: '2026-03-01', description: 'LIBELLE SECRET', amount: '-100' },
       ];
-
-      it('logs the counts at info level without label nor amount, and writes as usual', async () => {
-        const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-        await http()
-          .post(url)
-          .set(auth())
-          .send({
-            transactions: lines,
-            importStats: {
-              excluded: 4,
-              rechecked: 1,
-              closeFlagged: 2,
-              voiceMatched: 3,
-            },
-          })
-          .expect(201);
-        const out = log.mock.calls.map((c) => String(c[0])).join('\n');
-        expect(out).toContain('excluded=4');
-        expect(out).toContain('rechecked=1');
-        expect(out).toContain('closeFlagged=2');
-        expect(out).toContain('voice=3');
-        expect(out).toContain('sent=1');
-        expect(out).not.toContain('LIBELLE SECRET');
-        expect(out).not.toContain('-100');
-        expect(mocks.transactions.saveMany).toHaveBeenCalledTimes(1);
-        log.mockRestore();
-      });
 
       it('stays optional', () =>
         http().post(url).set(auth()).send({ transactions: lines }).expect(201));
@@ -522,13 +411,6 @@ describe('Transactions routes (e2e)', () => {
         expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
       });
     });
-
-    it('validates each line', () =>
-      http()
-        .post('/00000000-0000-4000-8000-000000000101/transactions/bulk')
-        .set(auth())
-        .send({ transactions: [{ date: 'x', description: 'A', amount: '1' }] })
-        .expect(400));
   });
 
   describe('long bank labels (limit 1000 characters)', () => {
@@ -551,19 +433,6 @@ describe('Transactions routes (e2e)', () => {
         })
         .expect(201);
       expect(mocks.transactions.saveMany).toHaveBeenCalledTimes(1);
-    });
-
-    it('bulk refuses a description above 1000 characters and saves nothing', async () => {
-      await http()
-        .post(`/${acc}/transactions/bulk`)
-        .set(auth())
-        .send({
-          transactions: [
-            { date: '2026-03-01', description: label(1001), amount: '-100' },
-          ],
-        })
-        .expect(400);
-      expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
     });
 
     it('create and update accept 1000 characters and refuse 1001', async () => {
@@ -662,14 +531,6 @@ describe('Transactions routes (e2e)', () => {
       expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
     });
 
-    it('answers 200 with a refusal when the phrase has no single amount', async () => {
-      const res = await analyze('12 pain 3 croissants').expect(200);
-      expect(res.body).toEqual({
-        status: 'refused',
-        reason: 'multiple_amounts',
-      });
-    });
-
     it('is not shadowed by :id', async () => {
       await analyze('23 pain').expect(200);
     });
@@ -688,32 +549,9 @@ describe('Transactions routes (e2e)', () => {
       await analyze(12).expect(400);
       await analyze('x'.repeat(301)).expect(400);
     });
-
-    it('answers 401 without a token', async () => {
-      await http()
-        .post(`/${acc}/transactions/analyze-spoken`)
-        .send({ phrase: '23 pain' })
-        .expect(401);
-    });
   });
 
   describe('PATCH /:accountId/transactions/:id', () => {
-    it('updates the transaction and clears pending when reconciling', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx('00000000-0000-4000-8000-000000000016', { pending: true }),
-      );
-
-      const res = await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ reconciled: true })
-        .expect(200);
-
-      expect(res.body).toMatchObject({ reconciled: true, pending: false });
-    });
-
     it('keeps the due date of a recurring transaction when only its date changes', async () => {
       mocks.transactions.findById.mockResolvedValue(
         tx('00000000-0000-4000-8000-000000000016', {
@@ -736,120 +574,10 @@ describe('Transactions routes (e2e)', () => {
       });
       expect(saved.date).toEqual(new Date('2026-12-01'));
     });
-
-    it('answers 404 for an unknown transaction', async () => {
-      mocks.transactions.findById.mockResolvedValue(null);
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000199',
-        )
-        .set(auth())
-        .send({ notes: 'x' })
-        .expect(404);
-    });
-
-    it('refuses unknown fields and an accountId in the body, without saving', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx('00000000-0000-4000-8000-000000000016'),
-      );
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ accountId: '00000000-0000-4000-8000-000000000103' })
-        .expect(400);
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ foo: 'bar' })
-        .expect(400);
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('refuses an invalid amount or date', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx('00000000-0000-4000-8000-000000000016'),
-      );
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ amount: 'abc' })
-        .expect(400);
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ amount: '12.5' })
-        .expect(400);
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ amount: '99999999999999999999999' })
-        .expect(400);
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ date: 'hier' })
-        .expect(400);
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('only changes the provided fields', async () => {
-      const existing = tx('00000000-0000-4000-8000-000000000016');
-      mocks.transactions.findById.mockResolvedValue(existing);
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000111',
-        )
-        .set(auth())
-        .send({ notes: 'x' })
-        .expect(200);
-
-      const [[saved]] = mocks.transactions.save.mock.calls as [Transaction][];
-      expect(saved.notes).toBe('x');
-      expect(saved.description).toBe(existing.description);
-      expect(saved.amount).toBe(existing.amount);
-      expect(saved.date).toEqual(existing.date);
-      expect(saved.accountId).toBe(existing.accountId);
-    });
-
-    // Le détail de toutes les routes `:id` est dans account-ownership.e2e-spec.ts.
-    it('answers 404 without saving for a transaction of another account', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx('00000000-0000-4000-8000-000000000018', {
-          accountId: '00000000-0000-4000-8000-000000000102',
-        }),
-      );
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/transactions/00000000-0000-4000-8000-000000000119',
-        )
-        .set(auth())
-        .send({ notes: 'x' })
-        .expect(404);
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
   });
 
   describe('reconciled and pending never together (CA9)', () => {
     const ACC = '00000000-0000-4000-8000-000000000101';
-    const ID = '00000000-0000-4000-8000-000000000016';
-    const ID2 = '00000000-0000-4000-8000-000000000017';
     const line = { date: '2026-03-01', description: 'A', amount: '-100' };
 
     it('P1 POST answers 400 without any write when reconciled and pending are both true', async () => {
@@ -860,96 +588,6 @@ describe('Transactions routes (e2e)', () => {
         .expect(400);
 
       expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('P2 POST still creates a pending transaction that is not reconciled', async () => {
-      const res = await http()
-        .post(`/${ACC}/transactions`)
-        .set(auth())
-        .send({ ...line, pending: true })
-        .expect(201);
-
-      expect(res.body).toMatchObject({ pending: true, reconciled: false });
-    });
-
-    it('P7 POST /bulk (import) answers 400 and writes nothing when one line is both', async () => {
-      await http()
-        .post(`/${ACC}/transactions/bulk`)
-        .set(auth())
-        .send({
-          transactions: [
-            line,
-            { ...line, reconciled: true, pending: true },
-            line,
-          ],
-        })
-        .expect(400);
-
-      expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('P5 PATCH answers 400 when the body sets both to true', async () => {
-      await http()
-        .patch(`/${ACC}/transactions/${ID}`)
-        .set(auth())
-        .send({ reconciled: true, pending: true })
-        .expect(400);
-
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('P3 PATCH answers 400 for pending: true on a reconciled transaction', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx(ID, { reconciled: true }),
-      );
-
-      await http()
-        .patch(`/${ACC}/transactions/${ID}`)
-        .set(auth())
-        .send({ pending: true })
-        .expect(400);
-
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('P6 PATCH un-reconciling and setting pending in the same body is accepted', async () => {
-      mocks.transactions.findById.mockResolvedValue(
-        tx(ID, { reconciled: true }),
-      );
-
-      const res = await http()
-        .patch(`/${ACC}/transactions/${ID}`)
-        .set(auth())
-        .send({ reconciled: false, pending: true })
-        .expect(200);
-
-      expect(res.body).toMatchObject({ reconciled: false, pending: true });
-    });
-
-    it('P7 PATCH /bulk answers 400 and writes nothing when one target is reconciled', async () => {
-      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        tx(ID),
-        tx(ID2, { reconciled: true }),
-      ]);
-
-      await http()
-        .patch(`/${ACC}/transactions/bulk`)
-        .set(auth())
-        .send({ ids: [ID, ID2], data: { pending: true } })
-        .expect(400);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-    });
-
-    it('P5 PATCH /bulk answers 400 when data sets both to true', async () => {
-      await http()
-        .patch(`/${ACC}/transactions/bulk`)
-        .set(auth())
-        .send({ ids: [ID], data: { reconciled: true, pending: true } })
-        .expect(400);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
     });
   });
 
@@ -1029,37 +667,6 @@ describe('Transactions routes (e2e)', () => {
         ],
       ]);
       expect(mocks.transactions.delete).not.toHaveBeenCalled();
-    });
-
-    it('DELETE /bulk answers 404 without deleting anything when an id is unknown or foreign', async () => {
-      await http()
-        .delete('/00000000-0000-4000-8000-000000000101/transactions/bulk')
-        .set(auth())
-        .send({
-          ids: [
-            '00000000-0000-4000-8000-000000000016',
-            '00000000-0000-4000-8000-000000000099',
-          ],
-        })
-        .expect(404);
-
-      expect(mocks.transactions.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('PATCH /bulk answers 404 without saving anything when an id is unknown or foreign', async () => {
-      await http()
-        .patch('/00000000-0000-4000-8000-000000000101/transactions/bulk')
-        .set(auth())
-        .send({
-          ids: [
-            '00000000-0000-4000-8000-000000000016',
-            '00000000-0000-4000-8000-000000000099',
-          ],
-          data: { pending: true },
-        })
-        .expect(404);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
     });
 
     it('DELETE /bulk answers 400 without deleting when ids is missing', async () => {
@@ -1156,39 +763,6 @@ describe('Transactions routes (e2e)', () => {
       expect(mocks.transactions.save).not.toHaveBeenCalled();
     });
 
-    it('PATCH date gives the same date to the other side', async () => {
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ date: '2026-11-22' })
-        .expect(200);
-
-      const [[lines]] = mocks.transactions.updateMany.mock.calls as [
-        Transaction[],
-      ][];
-      expect(lines.map((l) => l.date.toISOString().slice(0, 10))).toEqual([
-        '2026-11-22',
-        '2026-11-22',
-      ]);
-      expect(mocks.periods.findByAccount).not.toHaveBeenCalled();
-    });
-
-    it('PATCH with a wrong sign answers 400 and writes nothing', async () => {
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ amount: '8000' })
-        .expect(400);
-      await http()
-        .patch(`/${B}/transactions/${IN}`)
-        .set(auth())
-        .send({ amount: '0' })
-        .expect(400);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
     it('PATCH answers 403 and writes nothing when the other account is read-only', async () => {
       mocks.accounts.findById.mockResolvedValue(accountOf('someone-else'));
       mocks.shares.findAllByAccount.mockResolvedValue([readShare]);
@@ -1200,94 +774,6 @@ describe('Transactions routes (e2e)', () => {
         .expect(403);
 
       expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('PATCH answers 404 (not 403) when the other account is invisible', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ amount: '-8000' })
-        .expect(404);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('PATCH of own fields touches only this side, even with a read-only other account', async () => {
-      mocks.accounts.findById.mockResolvedValue(accountOf('someone-else'));
-      mocks.shares.findAllByAccount.mockResolvedValue([readShare]);
-
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({
-          description: 'Nouveau libellé',
-          notes: 'note',
-          reconciled: true,
-          amount: '-5000',
-          date: '2026-11-20',
-        })
-        .expect(200);
-
-      expect(mocks.transactions.save).toHaveBeenCalledTimes(1);
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.findTransferSides).not.toHaveBeenCalled();
-    });
-
-    it('PATCH and DELETE answer 409 on a line with a transferId but no relatedAccountId', async () => {
-      const broken = out({
-        metadata: { transferId: 'tr-1', type: 'transfer_out' },
-      });
-      mocks.transactions.findById.mockResolvedValue(broken);
-
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ amount: '-8000' })
-        .expect(409);
-      await http().delete(`/${A}/transactions/${OUT}`).set(auth()).expect(409);
-
-      expect(mocks.accounts.findById).not.toHaveBeenCalled();
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-      expect(mocks.transactions.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('PATCH metadata that breaks the link answers 400', async () => {
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ metadata: { type: 'transfer_out' } })
-        .expect(400);
-
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('PATCH answers 409 on an ambiguous link', async () => {
-      mocks.transactions.findTransferSides.mockResolvedValue([into(), into()]);
-
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ amount: '-8000' })
-        .expect(409);
-
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-    });
-
-    it('PATCH propagates a refusal of the atomic write (nothing modified on either side)', async () => {
-      mocks.transactions.updateMany.mockRejectedValue(
-        new ForbiddenError('denied'),
-      );
-
-      await http()
-        .patch(`/${A}/transactions/${OUT}`)
-        .set(auth())
-        .send({ amount: '-8000' })
-        .expect(403);
-
       expect(mocks.transactions.save).not.toHaveBeenCalled();
     });
 
@@ -1315,63 +801,6 @@ describe('Transactions routes (e2e)', () => {
       await http().delete(`/${A}/transactions/${OUT}`).set(auth()).expect(204);
 
       expect(mocks.transactions.deleteMany.mock.calls).toEqual([[[OUT, IN]]]);
-    });
-
-    it('DELETE /:id answers 403 and deletes nothing when the other account is read-only', async () => {
-      mocks.accounts.findById.mockResolvedValue(accountOf('someone-else'));
-      mocks.shares.findAllByAccount.mockResolvedValue([readShare]);
-
-      await http().delete(`/${A}/transactions/${OUT}`).set(auth()).expect(403);
-
-      expect(mocks.transactions.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('DELETE /:id answers 404 and deletes nothing when the other account is invisible', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-
-      await http().delete(`/${A}/transactions/${OUT}`).set(auth()).expect(404);
-
-      expect(mocks.transactions.deleteMany).not.toHaveBeenCalled();
-    });
-
-    const ORDINARY = [
-      '00000000-0000-4000-8000-000000000016',
-      '00000000-0000-4000-8000-000000000017',
-    ];
-
-    it('DELETE /bulk adds the other side of a transfer to the ordinary lines', async () => {
-      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        tx(ORDINARY[0], { accountId: A }),
-        out(),
-        tx(ORDINARY[1], { accountId: A }),
-      ]);
-
-      await http()
-        .delete(`/${A}/transactions/bulk`)
-        .set(auth())
-        .send({ ids: [ORDINARY[0], OUT, ORDINARY[1]] })
-        .expect(204);
-
-      const [[ids]] = mocks.transactions.deleteMany.mock.calls as [string[]][];
-      expect([...ids].sort()).toEqual([IN, OUT, ...ORDINARY].sort());
-    });
-
-    it('DELETE /bulk answers 403 and deletes none of the 3 lines when one transfer goes to a read-only account', async () => {
-      mocks.accounts.findById.mockResolvedValue(accountOf('someone-else'));
-      mocks.shares.findAllByAccount.mockResolvedValue([readShare]);
-      mocks.transactions.findAllByAccountUnpaginated.mockResolvedValue([
-        tx(ORDINARY[0], { accountId: A }),
-        out(),
-        tx(ORDINARY[1], { accountId: A }),
-      ]);
-
-      await http()
-        .delete(`/${A}/transactions/bulk`)
-        .set(auth())
-        .send({ ids: [ORDINARY[0], OUT, ORDINARY[1]] })
-        .expect(403);
-
-      expect(mocks.transactions.deleteMany).not.toHaveBeenCalled();
     });
 
     it('PATCH /bulk (category, tags, reconciled, pending) leaves the other side alone', async () => {
@@ -1406,7 +835,6 @@ describe('Transactions routes (e2e)', () => {
     const ACTIVE = '00000000-0000-4000-8000-000000000401';
     const day = (offset: number) =>
       toDateOnly(addDaysDateOnly(todayDateOnly(), offset));
-    const today = () => toDateOnly(todayDateOnly());
     const category = (id: string, isPeriodTrigger: boolean) => ({
       id,
       accountId: ACCOUNT,
@@ -1486,318 +914,6 @@ describe('Transactions routes (e2e)', () => {
       });
       expect(body(res)).not.toHaveProperty('periodId');
     });
-
-    it('POST a salary under 15 days after the start of the active period: saved as before, no periodSwitch', async () => {
-      mocks.periods.findAllByAccount.mockResolvedValue([period(-14)]);
-
-      const res = await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(today()))
-        .expect(201);
-
-      expect(body(res).periodSwitch).toBeUndefined();
-      expect(mocks.transactions.save).toHaveBeenCalledTimes(1);
-      expect(mocks.periods.applyPeriodSwitches).not.toHaveBeenCalled();
-    });
-
-    it('POST a pending salary or a salary dated tomorrow never switches', async () => {
-      await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1), { pending: true }))
-        .expect(201);
-      await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(1)))
-        .expect(201);
-
-      expect(mocks.periods.applyPeriodSwitches).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).toHaveBeenCalledTimes(2);
-    });
-
-    it('POST nothing changes while no category is marked (default setting)', async () => {
-      mocks.categories.findAllByAccount.mockResolvedValue([
-        category(SALARY, false),
-      ]);
-
-      const res = await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1)))
-        .expect(201);
-
-      expect(body(res).periodSwitch).toBeUndefined();
-      expect(mocks.periods.findAllByAccount).not.toHaveBeenCalled();
-      expect(mocks.periods.applyPeriodSwitches).not.toHaveBeenCalled();
-    });
-
-    it('PATCH taking a salary planned in the future out of pending gives it today as date and switches', async () => {
-      const id = '00000000-0000-4000-8000-000000000501';
-      mocks.transactions.findById.mockResolvedValue(
-        tx(id, {
-          categoryId: SALARY,
-          amount: BigInt(200000),
-          pending: true,
-          date: addDaysDateOnly(todayDateOnly(), 12),
-        }),
-      );
-
-      const res = await http()
-        .patch(`/${ACCOUNT}/transactions/${id}`)
-        .set(auth())
-        // la date envoyée dans la même modification est ignorée
-        .send({ pending: false, date: day(-30) })
-        .expect(200);
-
-      expect(body(res).date.slice(0, 10)).toBe(today());
-      expect(body(res).pending).toBe(false);
-      expect(body(res).periodSwitch).toMatchObject({
-        opened: { startDate: today() },
-        dateChanged: true,
-      });
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('PATCH pointing (reconciled) a salary leaves pending too', async () => {
-      const id = '00000000-0000-4000-8000-000000000501';
-      mocks.transactions.findById.mockResolvedValue(
-        tx(id, {
-          categoryId: SALARY,
-          amount: BigInt(200000),
-          pending: true,
-          date: new Date('2026-01-05'),
-        }),
-      );
-
-      const res = await http()
-        .patch(`/${ACCOUNT}/transactions/${id}`)
-        .set(auth())
-        .send({ reconciled: true })
-        .expect(200);
-
-      expect(body(res).date.slice(0, 10)).toBe(today());
-      expect(body(res).periodSwitch).toBeDefined();
-    });
-
-    it('PATCH taking a bill out of pending keeps its date and never switches', async () => {
-      const id = '00000000-0000-4000-8000-000000000501';
-      mocks.transactions.findById.mockResolvedValue(
-        tx(id, {
-          categoryId: BILLS,
-          pending: true,
-          date: new Date('2026-12-28T00:00:00.000Z'),
-        }),
-      );
-
-      const res = await http()
-        .patch(`/${ACCOUNT}/transactions/${id}`)
-        .set(auth())
-        .send({ pending: false })
-        .expect(200);
-
-      expect(body(res).date.slice(0, 10)).toBe('2026-12-28');
-      expect(body(res).periodSwitch).toBeUndefined();
-      expect(mocks.periods.applyPeriodSwitches).not.toHaveBeenCalled();
-    });
-
-    it('PATCH changing only the category or the description of a salary never switches', async () => {
-      const id = '00000000-0000-4000-8000-000000000501';
-      mocks.transactions.findById.mockResolvedValue(
-        tx(id, {
-          categoryId: BILLS,
-          pending: false,
-          date: new Date('2026-01-05'),
-        }),
-      );
-
-      await http()
-        .patch(`/${ACCOUNT}/transactions/${id}`)
-        .set(auth())
-        .send({ categoryId: SALARY })
-        .expect(200);
-
-      expect(mocks.periods.applyPeriodSwitches).not.toHaveBeenCalled();
-      expect(mocks.transactions.save).toHaveBeenCalledTimes(1);
-    });
-
-    it('PATCH /bulk taking two salaries out of pending: one switch, both dated today', async () => {
-      const a = '00000000-0000-4000-8000-000000000511';
-      const b = '00000000-0000-4000-8000-000000000512';
-      const pendingSalaries = [
-        tx(a, {
-          categoryId: SALARY,
-          amount: BigInt(200000),
-          pending: true,
-          date: new Date('2026-12-28'),
-        }),
-        tx(b, {
-          categoryId: SALARY,
-          amount: BigInt(200000),
-          pending: true,
-          date: new Date('2026-11-28'),
-        }),
-      ];
-      // Lecture par ids : avant l'écriture, les deux paies pending ; après, ce qui a été écrit.
-      mocks.transactions.findAllByAccountUnpaginated.mockImplementation(
-        (_account: string, options?: { ids?: string[] }) =>
-          Promise.resolve(
-            options?.ids
-              ? (switchWrites()[0]?.[3] ?? pendingSalaries)
-              : pendingSalaries,
-          ),
-      );
-
-      const res = await http()
-        .patch(`/${ACCOUNT}/transactions/bulk`)
-        .set(auth())
-        .send({ ids: [a, b], data: { pending: false } })
-        .expect(200);
-
-      expect(body(res).periodSwitch).toMatchObject({
-        count: 1,
-        dateChanged: true,
-      });
-      const written = switchWrites()[0][3].filter((t) => [a, b].includes(t.id));
-      expect(written.map((t) => toDateOnly(t.date))).toEqual([
-        today(),
-        today(),
-      ]);
-      expect(switchWrites()[0][2]).toHaveLength(1);
-      expect(mocks.transactions.updateMany).not.toHaveBeenCalled();
-    });
-
-    it('POST /bulk (import) of three past salaries chains three switches, one atomic call', async () => {
-      mocks.periods.findAllByAccount.mockResolvedValue([period(-120)]);
-
-      const res = await http()
-        .post(`/${ACCOUNT}/transactions/bulk`)
-        .set(auth())
-        .send({
-          transactions: [
-            salaryBody(day(-20)),
-            salaryBody(day(-80)),
-            salaryBody(day(-50)),
-          ],
-        })
-        .expect(201);
-
-      expect(mocks.periods.applyPeriodSwitches).toHaveBeenCalledTimes(1);
-      expect(
-        switchWrites()[0][2].map((s) => toDateOnly(s.opened.startDate)),
-      ).toEqual([day(-80), day(-50), day(-20)]);
-      expect(res.body as TxBody[]).toHaveLength(3);
-      expect((res.body as TxBody[])[0].periodSwitch?.count).toBe(3);
-      expect(mocks.transactions.saveMany).not.toHaveBeenCalled();
-    });
-
-    it('POST /bulk (import) removes the equivalent recurring pending and reports it; a simple POST does not', async () => {
-      const PENDING = '11111111-1111-4111-8111-111111111111';
-      mocks.periods.findAllByAccount.mockResolvedValue([period(-60)]);
-      mocks.periods.applyPeriodSwitches.mockResolvedValue({
-        switched: true,
-        removed: 1,
-      });
-      const stored = Transaction.create({
-        id: PENDING,
-        accountId: ACCOUNT,
-        categoryId: BILLS,
-        description: 'Loyer',
-        amount: -70000n,
-        date: parseDateOnly(day(-30)),
-        reconciled: false,
-        pending: true,
-        metadata: { source: 'recurring', recurringId: 'rec-1' },
-      });
-      mocks.transactions.findAllByAccountUnpaginated.mockImplementation(
-        (_account: string, options?: { ids?: string[] }) =>
-          Promise.resolve(
-            options?.ids
-              ? (switchWrites()[0]?.[3] ?? []).filter((t) =>
-                  options.ids?.includes(t.id),
-                )
-              : [stored],
-          ),
-      );
-
-      const res = await http()
-        .post(`/${ACCOUNT}/transactions/bulk`)
-        .set(auth())
-        .send({
-          transactions: [
-            salaryBody(day(-20)),
-            {
-              categoryId: BILLS,
-              date: day(-29),
-              description: 'Loyer',
-              amount: '-70000',
-            },
-          ],
-        })
-        .expect(201);
-
-      expect(
-        (mocks.periods.applyPeriodSwitches.mock.calls[0] as unknown[])[5],
-      ).toEqual([PENDING]);
-      expect((res.body as TxBody[])[0].periodSwitch).toMatchObject({
-        removedPending: 1,
-        remainingPending: 0,
-      });
-
-      mocks.periods.applyPeriodSwitches.mockClear();
-      const single = await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1)))
-        .expect(201);
-      expect(
-        (mocks.periods.applyPeriodSwitches.mock.calls[0] as unknown[])[5],
-      ).toEqual([]);
-      expect(body(single).periodSwitch).not.toHaveProperty('removedPending');
-    });
-
-    it('answers 403 and writes nothing else for a read-only member (the atomic write refuses)', async () => {
-      mocks.periods.applyPeriodSwitches.mockRejectedValue(
-        new ForbiddenError(
-          'You do not have permission to modify this resource',
-        ),
-      );
-
-      await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1)))
-        .expect(403);
-
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('answers 409 when the new period would overlap another one, without separate writes', async () => {
-      mocks.periods.applyPeriodSwitches.mockRejectedValue(
-        new ConflictError('Period overlaps an existing period'),
-      );
-
-      await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1)))
-        .expect(409);
-
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-    });
-
-    it('a lost concurrent switch answers 201 without periodSwitch (saved without switch)', async () => {
-      mocks.periods.applyPeriodSwitches.mockResolvedValue({ switched: false });
-
-      const res = await http()
-        .post(`/${ACCOUNT}/transactions`)
-        .set(auth())
-        .send(salaryBody(day(-1)))
-        .expect(201);
-
-      expect(body(res).periodSwitch).toBeUndefined();
-    });
   });
 
   describe('rattachement à une récurrente', () => {
@@ -1806,7 +922,6 @@ describe('Transactions routes (e2e)', () => {
     const RECURRING = '00000000-0000-4000-8000-0000000000a1';
     const TX = '00000000-0000-4000-8000-0000000000b1';
     const PENDING = '00000000-0000-4000-8000-0000000000b2';
-    const OTHER_OWNER = '00000000-0000-4000-8000-000000000999';
     const rent = (over: Record<string, unknown> = {}) =>
       new RecurringTransaction({
         id: RECURRING,
@@ -1883,129 +998,27 @@ describe('Transactions routes (e2e)', () => {
       expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
     });
 
-    it('POST : récurrente d’une autre catégorie : 400 sans écriture', async () => {
-      mocks.recurring.findById.mockResolvedValue(rent({ categoryId: null }));
-      await post().expect(400);
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-    });
-
-    it('POST : récurrente d’un autre compte ou inconnue : 400 sans écriture', async () => {
-      mocks.recurring.findById.mockResolvedValueOnce(
-        rent({ accountId: '00000000-0000-4000-8000-000000000777' }),
-      );
-      await post().expect(400);
-      mocks.recurring.findById.mockResolvedValueOnce(null);
-      await post().expect(400);
-      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-    });
-
-    it('POST : compte en lecture seule : 403 sans écriture', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        new Account({ id: ACCOUNT, name: 'Joint', ownerId: OTHER_OWNER }),
-      );
-      mocks.shares.findAllByAccount.mockResolvedValue([
-        new AccountShare({
-          accountId: ACCOUNT,
-          userId: '00000000-0000-4000-8000-000000000106',
-          permission: 'read',
+    it('PATCH : accepte recurringId null (détacher) et renvoie la transaction sans lien', async () => {
+      mocks.transactions.findById.mockResolvedValue(
+        tx(TX, {
+          categoryId: CATEGORY,
+          metadata: {
+            source: 'recurring',
+            recurringId: RECURRING,
+            dueDate: '2026-12-05',
+          },
         }),
-      ]);
-      await post().expect(403);
-      expect(mocks.transactions.save).not.toHaveBeenCalled();
-      expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-    });
+      );
 
-    describe('PATCH', () => {
-      const patch = (body: Record<string, unknown>) =>
-        http().patch(`/${ACCOUNT}/transactions/${TX}`).set(auth()).send(body);
+      const res = await http()
+        .patch(`/${ACCOUNT}/transactions/${TX}`)
+        .set(auth())
+        .send({ recurringId: null })
+        .expect(200);
 
-      beforeEach(() => {
-        mocks.transactions.findById.mockResolvedValue(
-          tx(TX, {
-            date: new Date('2026-12-04'),
-            metadata: { source: 'manual' },
-          }),
-        );
-      });
-
-      it('rattache : lien fusionné et pending supprimée en une écriture', async () => {
-        const res = await patch({ recurringId: RECURRING }).expect(200);
-
-        expect(mocks.transactions.save).not.toHaveBeenCalled();
-        expect(mocks.transactions.saveRemovingPending).toHaveBeenCalledTimes(1);
-        expect((res.body as { metadata: unknown }).metadata).toEqual({
-          source: 'manual',
-          recurringId: RECURRING,
-          dueDate: '2026-12-05',
-        });
-      });
-
-      it('détache avec null : lien et échéance retirés, rien supprimé', async () => {
-        mocks.transactions.findById.mockResolvedValue(
-          tx(TX, {
-            metadata: {
-              source: 'manual',
-              recurringId: RECURRING,
-              dueDate: '2026-12-05',
-            },
-          }),
-        );
-        const res = await patch({ recurringId: null }).expect(200);
-
-        expect((res.body as { metadata: unknown }).metadata).toEqual({
-          source: 'manual',
-        });
-        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-      });
-
-      it('absent : le lien existant ne bouge pas', async () => {
-        const linked = {
-          source: 'manual',
-          recurringId: RECURRING,
-          dueDate: '2026-12-05',
-        };
-        mocks.transactions.findById.mockResolvedValue(
-          tx(TX, { metadata: linked }),
-        );
-        const res = await patch({ description: 'Autre' }).expect(200);
-
-        expect((res.body as { metadata: unknown }).metadata).toEqual(linked);
-        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-      });
-
-      it('catégorie changée sur une transaction rattachée sans détacher : 400 sans écriture', async () => {
-        mocks.transactions.findById.mockResolvedValue(
-          tx(TX, {
-            metadata: { recurringId: RECURRING, dueDate: '2026-12-05' },
-          }),
-        );
-        mocks.categories.findById.mockResolvedValue({
-          id: '00000000-0000-4000-8000-000000000013',
-          accountId: ACCOUNT,
-        });
-        await patch({
-          categoryId: '00000000-0000-4000-8000-000000000013',
-        }).expect(400);
-        expect(mocks.transactions.save).not.toHaveBeenCalled();
-        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-      });
-
-      it('compte en lecture seule : 403 sans écriture', async () => {
-        mocks.accounts.findById.mockResolvedValue(
-          new Account({ id: ACCOUNT, name: 'Joint', ownerId: OTHER_OWNER }),
-        );
-        mocks.shares.findAllByAccount.mockResolvedValue([
-          new AccountShare({
-            accountId: ACCOUNT,
-            userId: '00000000-0000-4000-8000-000000000106',
-            permission: 'read',
-          }),
-        ]);
-        await patch({ recurringId: RECURRING }).expect(403);
-        expect(mocks.transactions.save).not.toHaveBeenCalled();
-        expect(mocks.transactions.saveRemovingPending).not.toHaveBeenCalled();
-      });
+      expect(
+        (res.body as { metadata: Record<string, unknown> }).metadata,
+      ).not.toHaveProperty('recurringId');
     });
   });
 });

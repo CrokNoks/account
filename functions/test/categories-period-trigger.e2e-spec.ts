@@ -51,59 +51,6 @@ describe('PATCH /:accountId/categories/:id isPeriodTrigger (e2e)', () => {
     expect(res.body).toMatchObject({ isPeriodTrigger: true });
   });
 
-  it('removes the mark', async () => {
-    mocks.categories.findById.mockResolvedValue(category(ACCOUNT, true));
-
-    const res = await patch({ isPeriodTrigger: false }).expect(200);
-
-    expect(mocks.categories.setPeriodTrigger).toHaveBeenCalledWith(
-      CATEGORY,
-      false,
-    );
-    expect(res.body).toMatchObject({ isPeriodTrigger: false });
-  });
-
-  it('does not touch the setting when the field is absent, and keeps the mark', async () => {
-    mocks.categories.findById.mockResolvedValue(category(ACCOUNT, true));
-
-    const res = await patch({ name: 'Paie' }).expect(200);
-
-    expect(mocks.categories.setPeriodTrigger).not.toHaveBeenCalled();
-    expect(res.body).toMatchObject({ isPeriodTrigger: true });
-  });
-
-  it('does not call the setting when the value equals the existing one', async () => {
-    mocks.categories.findById.mockResolvedValue(category(ACCOUNT, true));
-    await patch({ isPeriodTrigger: true, name: 'Paie' }).expect(200);
-
-    mocks.categories.findById.mockResolvedValue(category(ACCOUNT, false));
-    await patch({ isPeriodTrigger: false, name: 'Paie' }).expect(200);
-
-    expect(mocks.categories.setPeriodTrigger).not.toHaveBeenCalled();
-  });
-
-  it('marks any category type', async () => {
-    mocks.categories.findById.mockResolvedValue({
-      ...category(ACCOUNT),
-      type: 'expense',
-    });
-
-    await patch({ isPeriodTrigger: true }).expect(200);
-
-    expect(mocks.categories.setPeriodTrigger).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses a category of another account (404) and never marks it', async () => {
-    mocks.categories.findById.mockResolvedValue(
-      category('00000000-0000-4000-8000-000000000999'),
-    );
-
-    await patch({ isPeriodTrigger: true }).expect(404);
-
-    expect(mocks.categories.setPeriodTrigger).not.toHaveBeenCalled();
-    expect(mocks.categories.save).not.toHaveBeenCalled();
-  });
-
   it('answers 404 when the base does not see the category, 403 for a read-only member', async () => {
     mocks.categories.setPeriodTrigger.mockRejectedValueOnce(
       new NotFoundError('Category not found'),

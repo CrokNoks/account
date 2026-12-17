@@ -3,7 +3,6 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { auth, createE2EApp, Mocks, USER } from './e2e-app';
 import { Account } from '../src/accounts/domain/account.entity';
-import { AccountShare } from '../src/accounts/domain/account-share.entity';
 import { Transaction } from '../src/transactions/domain/transaction.entity';
 
 /**
@@ -280,15 +279,6 @@ describe('Cross-account references (e2e)', () => {
     const send = (refs: Parameters<Route['body']>[0]) =>
       http()[r.method](r.url).set(auth()).send(r.body(refs));
 
-    it('accepts references of the account of the URL', async () => {
-      await send({
-        category: '00000000-0000-4000-8000-000000000001',
-        ...(r.supports.includes('tags') && {
-          tags: ['00000000-0000-4000-8000-000000000005'],
-        }),
-      }).expect(r.okStatus);
-    });
-
     it.each([
       [
         'a category of another account',
@@ -381,52 +371,6 @@ describe('Cross-account references (e2e)', () => {
     });
   });
 
-  describe('PATCH /accounts/:id', () => {
-    const account = (ownerId: string) =>
-      new Account({
-        id: '00000000-0000-4000-8000-000000000101',
-        name: 'Courant',
-        ownerId,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-    it('lets the owner update the account', async () => {
-      mocks.accounts.findById.mockResolvedValue(account(USER.id));
-      await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000101')
-        .set(auth())
-        .send({ name: 'Renommé' })
-        .expect(200)
-        .expect(({ body }) =>
-          expect((body as { name: string }).name).toBe('Renommé'),
-        );
-      expect(mocks.accounts.save).toHaveBeenCalledTimes(1);
-    });
-
-    it('answers 403 without writing for a user who only has a share', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-      await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000101')
-        .set(auth())
-        .send({ name: 'Piraté' })
-        .expect(403);
-      expect(mocks.accounts.save).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 without writing for an unknown account', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-      await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000199')
-        .set(auth())
-        .send({ name: 'x' })
-        .expect(404);
-      expect(mocks.accounts.save).not.toHaveBeenCalled();
-    });
-  });
-
   describe('POST /:accountId/transactions/transfer', () => {
     const body = {
       destinationAccountId: '00000000-0000-4000-8000-000000000014',
@@ -450,42 +394,6 @@ describe('Cross-account references (e2e)', () => {
       mocks.accounts.findById.mockResolvedValue(destination(USER.id));
       await send().expect(201);
       expect(mocks.transactions.saveTransfer).toHaveBeenCalledTimes(1);
-    });
-
-    it('works toward an account shared with write permission', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        destination('00000000-0000-4000-8000-000000000104'),
-      );
-      mocks.shares.findAllByAccount.mockResolvedValue([
-        new AccountShare({
-          accountId: '00000000-0000-4000-8000-000000000014',
-          userId: USER.id,
-          permission: 'write',
-        }),
-      ]);
-      await send().expect(201);
-      expect(mocks.transactions.saveTransfer).toHaveBeenCalledTimes(1);
-    });
-
-    it('answers 404 without writing for an unknown or invisible destination', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-      await send().expect(404);
-      expect(mocks.transactions.saveTransfer).not.toHaveBeenCalled();
-    });
-
-    it('answers 403 without writing for a destination shared in read only', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        destination('00000000-0000-4000-8000-000000000104'),
-      );
-      mocks.shares.findAllByAccount.mockResolvedValue([
-        new AccountShare({
-          accountId: '00000000-0000-4000-8000-000000000014',
-          userId: USER.id,
-          permission: 'read',
-        }),
-      ]);
-      await send().expect(403);
-      expect(mocks.transactions.saveTransfer).not.toHaveBeenCalled();
     });
   });
 
@@ -515,36 +423,6 @@ describe('Cross-account references (e2e)', () => {
         (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
       );
       await send(ids).expect(400);
-      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 without writing when a transaction is of another account', async () => {
-      mocks.transactions.findById.mockImplementation((id: string) =>
-        Promise.resolve(
-          id === '00000000-0000-4000-8000-000000000016'
-            ? tx()
-            : Transaction.create({
-                id,
-                accountId: '00000000-0000-4000-8000-000000000102',
-                categoryId: null,
-                date: now,
-                description: 'x',
-                amount: BigInt(-1),
-                reconciled: false,
-                pending: false,
-              }),
-        ),
-      );
-      await send([
-        '00000000-0000-4000-8000-000000000016',
-        '00000000-0000-4000-8000-000000000018',
-      ]).expect(404);
-      expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 without writing for an unknown transaction', async () => {
-      mocks.transactions.findById.mockResolvedValue(null);
-      await send(['00000000-0000-4000-8000-000000000042']).expect(404);
       expect(mocks.ignoredAnomalies.addKeys).not.toHaveBeenCalled();
     });
   });

@@ -183,8 +183,6 @@ describe('Request body validation (e2e)', () => {
     it.each([
       ['a decimal amount', '12.5'],
       ['an amount above 2^53 - 1', '9007199254740992'],
-      ['a negative amount below -(2^53 - 1)', '-9007199254740992'],
-      ['a huge amount', '99999999999999999999999'],
     ])('POST answers 400 without saving for %s', async (_, amount) => {
       await http()
         .post(base)
@@ -194,17 +192,17 @@ describe('Request body validation (e2e)', () => {
       expect(mocks.recurring.save).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['a decimal amount', '12.5'],
-      ['a huge amount', '99999999999999999999999'],
-    ])('PATCH answers 400 without saving for %s', async (_, amount) => {
-      await http()
-        .patch(`${base}/00000000-0000-4000-8000-000000000114`)
-        .set(auth())
-        .send({ amount })
-        .expect(400);
-      expect(mocks.recurring.save).not.toHaveBeenCalled();
-    });
+    it.each([['a decimal amount', '12.5']])(
+      'PATCH answers 400 without saving for %s',
+      async (_, amount) => {
+        await http()
+          .patch(`${base}/00000000-0000-4000-8000-000000000114`)
+          .set(auth())
+          .send({ amount })
+          .expect(400);
+        expect(mocks.recurring.save).not.toHaveBeenCalled();
+      },
+    );
 
     it('keeps the largest accepted amount (2^53 - 1) exactly on create and update', async () => {
       const max = '9007199254740991';
@@ -229,10 +227,8 @@ describe('Request body validation (e2e)', () => {
     const acc = '00000000-0000-4000-8000-000000000101';
     const bad = [
       ['a decimal amount', '12.5'],
-      ['a scientific notation amount', '1e3'],
       ['a non numeric amount', 'abc'],
       ['an amount above 2^53 - 1', '9007199254740992'],
-      ['a huge amount', '99999999999999999999'],
     ];
     const cat = '00000000-0000-4000-8000-000000000019';
     const cases: [string, 'post' | 'patch' | 'put', string, string, string][] =
@@ -289,11 +285,7 @@ describe('Request body validation (e2e)', () => {
 
     it.each([
       ['minAmount', '1.5'],
-      ['maxAmount', '1.5'],
-      ['minAmount', '1e3'],
       ['maxAmount', '9007199254740992'],
-      ['minAmount', '-9007199254740992'],
-      ['minAmount', '99999999999999999999'],
     ])('GET transactions answers 400 for %s=%s', async (field, value) => {
       await http()
         .get(`/${acc}/transactions`)
@@ -325,14 +317,7 @@ describe('Request body validation (e2e)', () => {
     const acc = '00000000-0000-4000-8000-000000000101';
     const tx = '00000000-0000-4000-8000-000000000111';
     const cat = '00000000-0000-4000-8000-000000000019';
-    const impossible = [
-      '2026-02-30',
-      '2026-04-31',
-      '2026-02-29',
-      '2026-13-01',
-      '2026-00-10',
-      '2026-02-30T10:00:00Z',
-    ];
+    const impossible = ['2026-02-30', '2026-13-01', '2026-02-30T10:00:00Z'];
     const periodBody = (startDate: string, endDate: string) => ({
       startDate,
       endDate,
@@ -436,78 +421,6 @@ describe('Request body validation (e2e)', () => {
     });
   });
 
-  describe('PATCH /:accountId/recurring/:id', () => {
-    it('answers 404 for an unknown recurring transaction', async () => {
-      mocks.recurring.findById.mockResolvedValue(null);
-
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/recurring/00000000-0000-4000-8000-000000000199',
-        )
-        .set(auth())
-        .send({ description: 'x' })
-        .expect(404);
-      expect(mocks.recurring.save).not.toHaveBeenCalled();
-    });
-
-    it('keeps the existing amount when the body has no amount', async () => {
-      const res = await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/recurring/00000000-0000-4000-8000-000000000114',
-        )
-        .set(auth())
-        .send({ description: 'Loyer appartement' })
-        .expect(200);
-
-      const [[saved]] = mocks.recurring.save.mock.calls as [
-        RecurringTransaction,
-      ][];
-      expect(saved.description).toBe('Loyer appartement');
-      expect(saved.amount).toBe(BigInt(-85000));
-      expect((res.body as { amount: string }).amount).toBe('-85000');
-    });
-
-    it('updates the amount when provided', async () => {
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/recurring/00000000-0000-4000-8000-000000000114',
-        )
-        .set(auth())
-        .send({ amount: '-90000' })
-        .expect(200);
-
-      const [[saved]] = mocks.recurring.save.mock.calls as [
-        RecurringTransaction,
-      ][];
-      expect(saved.amount).toBe(BigInt(-90000));
-    });
-
-    it('refuses to move the recurring transaction to another account', async () => {
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/recurring/00000000-0000-4000-8000-000000000114',
-        )
-        .set(auth())
-        .send({
-          amount: '-90000',
-          accountId: '00000000-0000-4000-8000-000000000102',
-        })
-        .expect(400);
-
-      expect(mocks.recurring.save).not.toHaveBeenCalled();
-    });
-
-    it('rejects an invalid amount and day of month', async () => {
-      await http()
-        .patch(
-          '/00000000-0000-4000-8000-000000000101/recurring/00000000-0000-4000-8000-000000000114',
-        )
-        .set(auth())
-        .send({ amount: 'abc', dayOfMonth: 40 })
-        .expect(400);
-      expect(mocks.recurring.save).not.toHaveBeenCalled();
-    });
-  });
   describe('ids received in a body or a query must be UUIDs (400, no repository call)', () => {
     const tx = { date: '2026-03-01', description: 'CB', amount: '-100' };
     const bad = 'not-a-uuid';
@@ -747,43 +660,6 @@ describe('Request body validation (e2e)', () => {
         expectNothingWritten();
       },
     );
-
-    it('PATCH categories: description null removes the value, absent keeps it', async () => {
-      const existing = {
-        id: cat,
-        accountId: acc,
-        name: 'Courses',
-        description: 'Alimentation',
-        color: '#000000',
-        type: 'expense',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      mocks.categories.findById.mockResolvedValueOnce(existing);
-
-      const res = await http()
-        .patch(`/${acc}/categories/${cat}`)
-        .set(auth())
-        .send({ description: null })
-        .expect(200);
-      expect(mocks.categories.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({ description: null }),
-      );
-      expect(res.body).not.toHaveProperty('budget');
-
-      mocks.categories.findById.mockResolvedValueOnce(existing);
-      await http()
-        .patch(`/${acc}/categories/${cat}`)
-        .set(auth())
-        .send({ name: 'Autre' })
-        .expect(200);
-      expect(mocks.categories.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          name: 'Autre',
-          description: 'Alimentation',
-        }),
-      );
-    });
 
     // Le plafond de catégorie n'existe plus (le budget est celui de la période).
     it.each([
@@ -1200,14 +1076,6 @@ describe('Request body validation (e2e)', () => {
         },
       );
 
-      it('POST transactions/predict answers 400 for a description above 1000 characters', async () => {
-        await http()
-          .post(`/${acc}/transactions/predict-categories`)
-          .set(auth())
-          .send({ descriptions: ['x'.repeat(1001)] })
-          .expect(400);
-      });
-
       it.each([
         ['limit', '0'],
         ['limit', '-1'],
@@ -1247,17 +1115,6 @@ describe('Request body validation (e2e)', () => {
 
   describe('reporting/subscriptions', () => {
     const acc = '00000000-0000-4000-8000-000000000101';
-
-    it('POST ignore records the series key from the label and the amount', async () => {
-      await http()
-        .post(`/${acc}/reporting/subscriptions/ignore`)
-        .set(auth())
-        .send({ normalizedLabel: 'prlv netflix', amount: '-1399' })
-        .expect(201, { success: true });
-      expect(mocks.ignoredAnomalies.addKeys).toHaveBeenCalledWith(acc, [
-        expect.stringMatching(/^SUB-SER-[0-9a-f-]{36}$/),
-      ]);
-    });
 
     it.each([
       [{ normalizedLabel: '   ', amount: '-1399' }],

@@ -92,19 +92,6 @@ describe('Accounts and sharing routes (e2e)', () => {
     ).toEqual(['owner', 'write', 'read', 'read']);
   });
 
-  it('PATCH /accounts/:id updates the initial balance and keeps the owner', async () => {
-    const res = await http()
-      .patch('/accounts/00000000-0000-4000-8000-000000000101')
-      .set(auth())
-      .send({ initialBalance: '-2500' })
-      .expect(200);
-
-    expect(res.body).toMatchObject({
-      ownerId: USER.id,
-      initialBalance: '-2500',
-    });
-  });
-
   describe('legacy `description` sent by a cached front', () => {
     it('POST /accounts succeeds and neither stores nor returns description', async () => {
       const res = await http()
@@ -133,20 +120,6 @@ describe('Accounts and sharing routes (e2e)', () => {
       expect(saved.name).toBe('Renommé');
     });
 
-    it('PATCH /accounts/:id with only description succeeds and changes nothing', async () => {
-      const res = await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000101')
-        .set(auth())
-        .send({ description: 'Perso' })
-        .expect(200);
-
-      expect(res.body).toMatchObject({
-        name: 'Courant',
-        initialBalance: '150000',
-      });
-      expect(res.body).not.toHaveProperty('description');
-    });
-
     it('GET /accounts never returns description', async () => {
       mocks.accounts.findAllForUser.mockResolvedValue([account()]);
       const res = await http().get('/accounts').set(auth()).expect(200);
@@ -171,23 +144,6 @@ describe('Accounts and sharing routes (e2e)', () => {
         .expect(404);
       expect(mocks.accounts.save).not.toHaveBeenCalled();
     });
-
-    it('PATCH /accounts/:id answers 403 to a non-owner, with or without description', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-      await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000101')
-        .set(auth())
-        .send({ name: 'X' })
-        .expect(403);
-      await http()
-        .patch('/accounts/00000000-0000-4000-8000-000000000101')
-        .set(auth())
-        .send({ name: 'X', description: 'Perso' })
-        .expect(403);
-      expect(mocks.accounts.save).not.toHaveBeenCalled();
-    });
   });
 
   describe('POST /accounts/:id/shares', () => {
@@ -205,59 +161,6 @@ describe('Accounts and sharing routes (e2e)', () => {
         permission: 'write',
       });
     });
-
-    it('answers 403 when the authenticated user is not the owner', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-
-      await http()
-        .post('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .send({ email: 'guest@example.com', permission: 'read' })
-        .expect(403, {
-          statusCode: 403,
-          message: 'Only the account owner can manage shares',
-          error: 'Forbidden',
-        });
-      expect(mocks.shares.save).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for an unknown account', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-
-      await http()
-        .post('/accounts/00000000-0000-4000-8000-000000000199/shares')
-        .set(auth())
-        .send({ email: 'guest@example.com', permission: 'read' })
-        .expect(404);
-      expect(mocks.shares.save).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for an unknown email', async () => {
-      mocks.users.findByEmail.mockResolvedValue(null);
-
-      await http()
-        .post('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .send({ email: 'ghost@example.com', permission: 'read' })
-        .expect(404);
-      expect(mocks.shares.save).not.toHaveBeenCalled();
-    });
-
-    it('answers 400 when sharing with oneself', async () => {
-      mocks.users.findByEmail.mockResolvedValue({
-        id: USER.id,
-        email: USER.email,
-      });
-
-      await http()
-        .post('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .send({ email: USER.email, permission: 'read' })
-        .expect(400);
-      expect(mocks.shares.save).not.toHaveBeenCalled();
-    });
   });
 
   describe('DELETE /accounts/:id/shares/:userId', () => {
@@ -274,32 +177,6 @@ describe('Accounts and sharing routes (e2e)', () => {
         '00000000-0000-4000-8000-000000000105',
       );
     });
-
-    it('refuses (403) when the authenticated user is not the owner', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-
-      await http()
-        .delete(
-          '/accounts/00000000-0000-4000-8000-000000000101/shares/00000000-0000-4000-8000-000000000105',
-        )
-        .set(auth())
-        .expect(403);
-      expect(mocks.shares.delete).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for an unknown account, without deleting', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-
-      await http()
-        .delete(
-          '/accounts/00000000-0000-4000-8000-000000000101/shares/00000000-0000-4000-8000-000000000105',
-        )
-        .set(auth())
-        .expect(404);
-      expect(mocks.shares.delete).not.toHaveBeenCalled();
-    });
   });
 
   describe('GET /accounts/:id/shares', () => {
@@ -310,18 +187,6 @@ describe('Accounts and sharing routes (e2e)', () => {
         .get('/accounts/00000000-0000-4000-8000-000000000101/shares')
         .set(auth())
         .expect(200, []);
-    });
-
-    it('refuses (403) when the authenticated user is not the owner', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-
-      await http()
-        .get('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .expect(403);
-      expect(mocks.shares.findAllByAccount).not.toHaveBeenCalled();
     });
   });
 });

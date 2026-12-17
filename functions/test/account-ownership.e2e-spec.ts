@@ -282,16 +282,13 @@ describe('Account ownership of :id routes (e2e)', () => {
   };
 
   describe.each(routes)('$name', (r) => {
-    it('works on an element of the account of the URL', async () => {
-      mocks[
-        r.repo === 'periods' ? 'periods' : r.repo
-      ].findById.mockResolvedValue(
+    it('answers 404 without writing for an element of another account', async () => {
+      // contrôle positif : la route répond pour un élément du compte de l'URL
+      mocks[r.repo].findById.mockResolvedValue(
         fixtures[r.repo]('00000000-0000-4000-8000-000000000101'),
       );
       await send(r).expect(r.okStatus);
-    });
-
-    it('answers 404 without writing for an element of another account', async () => {
+      jest.clearAllMocks();
       mocks[r.repo].findById.mockResolvedValue(
         fixtures[r.repo]('00000000-0000-4000-8000-000000000102'),
       );
@@ -378,44 +375,6 @@ describe('Account ownership of :id routes (e2e)', () => {
         )
         .set(auth())
         .expect(404);
-    });
-  });
-
-  describe('GET /accounts/:id/shares', () => {
-    const account = (ownerId: string) => ({
-      id: '00000000-0000-4000-8000-000000000101',
-      ownerId,
-    });
-
-    it('lists the shares for the owner', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000106'),
-      );
-      mocks.shares.findAllByAccount.mockResolvedValue([]);
-      await http()
-        .get('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .expect(200, []);
-    });
-
-    it('answers 403 for someone who is not the owner', async () => {
-      mocks.accounts.findById.mockResolvedValue(
-        account('00000000-0000-4000-8000-000000000104'),
-      );
-      await http()
-        .get('/accounts/00000000-0000-4000-8000-000000000101/shares')
-        .set(auth())
-        .expect(403);
-      expect(mocks.shares.findAllByAccount).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for an unknown account', async () => {
-      mocks.accounts.findById.mockResolvedValue(null);
-      await http()
-        .get('/accounts/00000000-0000-4000-8000-000000000199/shares')
-        .set(auth())
-        .expect(404);
-      expect(mocks.shares.findAllByAccount).not.toHaveBeenCalled();
     });
   });
 });

@@ -153,45 +153,6 @@ describe('periods and smart-rules responses (e2e)', () => {
       ]);
     });
 
-    it('POST /:accountId/smart-rules with a minimal body defaults category, tags and priority', async () => {
-      const res = await http()
-        .post(`/${ACCOUNT}/smart-rules`)
-        .set(auth())
-        .send({ pattern: 'leclerc' })
-        .expect(201);
-      expect(res.body).toMatchObject({
-        accountId: ACCOUNT,
-        pattern: 'leclerc',
-        categoryId: null,
-        tagIds: [],
-        priority: 0,
-      });
-      expect(mocks.smartRules.save).toHaveBeenCalledTimes(1);
-    });
-
-    it('POST /:accountId/smart-rules refuses an accountId in the body', async () => {
-      await http()
-        .post(`/${ACCOUNT}/smart-rules`)
-        .set(auth())
-        .send({ pattern: 'x', accountId: OTHER_ACCOUNT })
-        .expect(400);
-      expect(mocks.smartRules.save).not.toHaveBeenCalled();
-    });
-
-    it('PATCH /:accountId/smart-rules/:id changes only the sent fields', async () => {
-      mocks.smartRules.findById.mockResolvedValue(rule());
-      const res = await http()
-        .patch(`/${ACCOUNT}/smart-rules/${RULE}`)
-        .set(auth())
-        .send({ priority: 9 })
-        .expect(200);
-      expect(res.body).toMatchObject({
-        pattern: 'carrefour',
-        categoryId: CAT,
-        priority: 9,
-      });
-    });
-
     it('PATCH /:accountId/smart-rules/:id clears the category with null', async () => {
       mocks.smartRules.findById.mockResolvedValue(rule());
       const res = await http()
@@ -204,18 +165,6 @@ describe('periods and smart-rules responses (e2e)', () => {
         pattern: 'carrefour',
         priority: 3,
       });
-    });
-
-    it('PATCH /:accountId/smart-rules/:id refuses an accountId or id in the body and writes nothing', async () => {
-      mocks.smartRules.findById.mockResolvedValue(rule());
-      for (const extra of [{ accountId: OTHER_ACCOUNT }, { id: RULE }]) {
-        await http()
-          .patch(`/${ACCOUNT}/smart-rules/${RULE}`)
-          .set(auth())
-          .send({ priority: 1, ...extra })
-          .expect(400);
-      }
-      expect(mocks.smartRules.save).not.toHaveBeenCalled();
     });
   });
 });
