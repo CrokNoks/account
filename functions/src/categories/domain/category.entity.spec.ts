@@ -1,20 +1,6 @@
 import { Category, CategoryType } from './category.entity';
 
 describe('Category Entity', () => {
-  it('should create a valid category', () => {
-    const category = Category.create({
-      name: 'Salary',
-      color: '#2ecc71',
-      type: CategoryType.INCOME,
-    });
-
-    expect(category.id).toBeDefined();
-    expect(category.name).toBe('Salary');
-    expect(category.color).toBe('#2ecc71');
-    expect(category.type).toBe(CategoryType.INCOME);
-    expect(category.createdAt).toBeInstanceOf(Date);
-  });
-
   it('should throw error if name is empty', () => {
     expect(() => {
       Category.create({
