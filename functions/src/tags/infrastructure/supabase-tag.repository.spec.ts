@@ -22,6 +22,26 @@ const repoWith = (error: { code?: string; message: string } | null) => {
 };
 
 describe('SupabaseTagRepository.save', () => {
+  it('upserts the tag columns in the tags table', async () => {
+    const { repository, supabase } = repoWith(null);
+    const tag = makeTag();
+
+    await expect(repository.save(tag)).resolves.toBeUndefined();
+
+    expect(supabase.from).toHaveBeenCalledWith('tags');
+    const upsert = (
+      supabase.from.mock.results[0].value as { upsert: jest.Mock }
+    ).upsert;
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: tag.id,
+        account_id: 'acc-1',
+        name: 'Vacances',
+        color: '#ff0000',
+      }),
+    );
+  });
+
   it('turns the unique violation (23505) of the tag name into a ConflictError', async () => {
     const { repository } = repoWith({
       code: '23505',
