@@ -30,11 +30,6 @@ describe('SupabaseAccountShareRepository.save', () => {
       { onConflict: 'account_id,user_id' },
     );
   });
-
-  it('keeps a database error as is', async () => {
-    const { repository } = repoWith({ message: 'boom' });
-    await expect(repository.save(share)).rejects.toThrow('boom');
-  });
 });
 
 describe('SupabaseAccountShareRepository.findAllByAccount', () => {

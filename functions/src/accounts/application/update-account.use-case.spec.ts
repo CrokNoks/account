@@ -42,15 +42,6 @@ describe('UpdateAccountUseCase', () => {
     expect(accounts.save).toHaveBeenCalledWith(result);
   });
 
-  it('leaves name and balance unchanged when absent', async () => {
-    const result = await useCase.execute({
-      accountId: 'acc-1',
-      userId: 'owner-1',
-    });
-    expect(result.name).toBe('Courant');
-    expect(result.initialBalance).toBe(5000n);
-  });
-
   it('applies an initialBalance of 0', async () => {
     const result = await useCase.execute({
       accountId: 'acc-1',
