@@ -422,6 +422,35 @@ describe('buildPeriodProjection', () => {
       expect(cat(p).find((c) => c[0] === 'B')).toEqual(['B', -6500]);
     });
 
+    it('29 période future : récurrente datée du premier jour comptée (décalée à n+1)', () => {
+      const p = buildPeriodProjection(
+        base({
+          start: d('2026-11-10'),
+          end: d('2026-12-09'),
+          today: d('2026-11-05'),
+          open: [],
+          prev: [],
+          recurrings: [recurring('R6', 'C', -1500, 10)],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(98500));
+      expect(proj(p, 1)).toBe('98500');
+    });
+
+    it('30 période future : occurrence avant le début (marge d’équivalence) non comptée', () => {
+      const p = buildPeriodProjection(
+        base({
+          start: d('2026-11-10'),
+          end: d('2026-12-05'),
+          today: d('2026-11-05'),
+          open: [],
+          prev: [],
+          recurrings: [recurring('R7', 'C', -1500, 8)],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(100000));
+    });
+
     it('26 occurrence aujourd’hui ou après lastDay : non comptée', () => {
       const p = buildPeriodProjection(
         base({

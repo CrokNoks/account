@@ -234,13 +234,14 @@ export function buildPeriodProjection(
     );
     for (const o of occurrences) {
       const day = dayIndex(start, o.date);
-      if (day <= n || day > lastDay || o.date <= today) continue;
+      if (day < 0 || day > lastDay || o.date <= today) continue;
       if (settled.has(occurrenceKey(o.recurringId, o.date))) continue;
       const replayed =
         previousPaid.has(o.recurringId) &&
         !(o.categoryId !== null && noReplay.has(o.categoryId));
       if (replayed) continue;
-      project(day, { ...o, pending: true });
+      // Comme les saisies retenues : jamais avant n+1 (période future, jour 0).
+      project(Math.max(day, n + 1), { ...o, pending: true });
     }
   }
 
