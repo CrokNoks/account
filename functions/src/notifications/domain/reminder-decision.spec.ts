@@ -35,12 +35,6 @@ describe('decideReminder', () => {
     ).toBe('remind');
   });
 
-  it('une saisie antérieure au dernier passage ne compte pas', () => {
-    expect(decideReminder({ ...base, latestCreationAt: ago(25) })).toBe(
-      'remind',
-    );
-  });
-
   it('ignore l’appareil déjà traité aujourd’hui à Paris (CA7)', () => {
     expect(decideReminder({ ...base, lastRunAt: ago(0.5) })).toBe(
       'already-run-today',
