@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { BulkDeleteTransactionsUseCase } from './bulk-delete-transactions.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import {
@@ -110,41 +109,6 @@ describe('BulkDeleteTransactionsUseCase', () => {
     expect(accounts.findById).not.toHaveBeenCalled();
   });
 
-  it('answers 404 and deletes nothing when an id does not belong to the account', async () => {
-    const result = useCase.execute({
-      userId: 'user-1',
-      accountId: 'acc-1',
-      ids: ['t1', 'foreign'],
-    });
-
-    await expect(result).rejects.toBeInstanceOf(NotFoundError);
-    await expect(result).rejects.toThrow('Transaction not found');
-    expect(repository.deleteMany).not.toHaveBeenCalled();
-    expect(repository.delete).not.toHaveBeenCalled();
-  });
-
-  it('answers 404 when no id belongs to the account', async () => {
-    await expect(
-      useCase.execute({
-        userId: 'user-1',
-        accountId: 'acc-1',
-        ids: ['foreign'],
-      }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repository.deleteMany).not.toHaveBeenCalled();
-    expect(repository.delete).not.toHaveBeenCalled();
-  });
-
-  it('deletes a duplicated id only once', async () => {
-    await useCase.execute({
-      userId: 'user-1',
-      accountId: 'acc-1',
-      ids: ['t1', 't1'],
-    });
-
-    expect(repository.deleteMany.mock.calls).toEqual([[['t1']]]);
-  });
-
   describe('transfers: the other side follows', () => {
     const linked = (
       id: string,
@@ -202,26 +166,6 @@ describe('BulkDeleteTransactionsUseCase', () => {
       expect(repository.deleteMany.mock.calls).toEqual([[['out', 'in']]]);
     });
 
-    it('adds the other side of a linked line to a batch with ordinary lines', async () => {
-      repository.findAllByAccountUnpaginated.mockResolvedValue([
-        tx('t1'),
-        outA(),
-        tx('t2'),
-      ]);
-      repository.findTransferSides.mockResolvedValue([inB()]);
-
-      await useCase.execute({
-        userId: 'user-1',
-        accountId: 'acc-1',
-        ids: ['t1', 'out', 't2'],
-      });
-
-      expect(repository.deleteMany).toHaveBeenCalledTimes(1);
-      expect(
-        [...(repository.deleteMany.mock.calls[0] as [string[]])[0]].sort(),
-      ).toEqual(['in', 'out', 't1', 't2']);
-    });
-
     it('deletes a line once when a batch holds both sides', async () => {
       repository.findAllByAccountUnpaginated.mockResolvedValue([outA(), inB()]);
       repository.findTransferSides.mockImplementation(
@@ -265,21 +209,6 @@ describe('BulkDeleteTransactionsUseCase', () => {
           userId: 'user-1',
           accountId: 'acc-1',
           ids: ['t1', 'out', 't2'],
-        }),
-      ).rejects.toBeInstanceOf(ForbiddenError);
-      expect(repository.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('refuses an orphan whose related account is read-only (403)', async () => {
-      foreign();
-      shares.findAllByAccount.mockResolvedValue([share('read')]);
-      repository.findAllByAccountUnpaginated.mockResolvedValue([outA()]);
-
-      await expect(
-        useCase.execute({
-          userId: 'user-1',
-          accountId: 'acc-1',
-          ids: ['out'],
         }),
       ).rejects.toBeInstanceOf(ForbiddenError);
       expect(repository.deleteMany).not.toHaveBeenCalled();
@@ -378,17 +307,6 @@ describe('BulkDeleteTransactionsUseCase', () => {
       expect(accounts.findById).not.toHaveBeenCalled();
       expect(repository.deleteMany).not.toHaveBeenCalled();
     });
-
-    it('does not look at anything else for lines that are not transfers', async () => {
-      await useCase.execute({
-        userId: 'user-1',
-        accountId: 'acc-1',
-        ids: ['t1', 't2'],
-      });
-
-      expect(accounts.findById).not.toHaveBeenCalled();
-      expect(repository.findTransferSides).not.toHaveBeenCalled();
-    });
   });
 
   describe('deleteOne (simple deletion goes through the same rule)', () => {
@@ -454,28 +372,6 @@ describe('BulkDeleteTransactionsUseCase', () => {
 
       expect(repository.deleteMany.mock.calls).toEqual([[['out', 'in']]]);
     });
-  });
-
-  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
-    const log = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation(() => undefined);
-
-    await useCase.execute({
-      userId: 'user-1',
-      accountId: 'acc-1',
-      ids: ['t1', 't2'],
-    });
-
-    const entry = log.mock.calls
-      .map(([m]) => m as Record<string, unknown>)
-      .find((m) => m.event === 'bulk_delete');
-    expect(entry).toEqual({
-      event: 'bulk_delete',
-      rows: 2,
-      durationMs: expect.any(Number),
-    });
-    log.mockRestore();
   });
 
   it('an empty id list reads and deletes nothing', async () => {

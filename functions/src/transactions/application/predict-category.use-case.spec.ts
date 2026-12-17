@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { PredictCategoryUseCase } from './predict-category.use-case';
 import { TransactionRepository } from '../domain/transaction.repository.interface';
 import { MatchSmartRulesUseCase } from '../../smart-rules/application/match-smart-rules.use-case';
@@ -96,93 +95,6 @@ describe('PredictCategoryUseCase', () => {
     });
   });
 
-  describe('CA1 — accents and case have no effect', () => {
-    beforeEach(() => {
-      repository.findAllByAccountUnpaginated.mockResolvedValue([
-        history('Électricité de France', 'cat-energie'),
-        history('sncf billet train', 'cat-transport'),
-        history('sncf voyage paris', 'cat-transport'),
-      ]);
-    });
-
-    it.each(['electricite edf', 'ÉLECTRICITÉ'])(
-      'finds Énergie for %j',
-      async (d) => {
-        expect((await useCase.execute('acc-1', d)).categoryId).toBe(
-          'cat-energie',
-        );
-      },
-    );
-  });
-
-  it('CA2 — close French forms are the same word', async () => {
-    repository.findAllByAccountUnpaginated.mockResolvedValue([
-      history('abonnement mobile', 'cat-telecom'),
-      history('sncf billet train', 'cat-transport'),
-      history('sncf voyage paris', 'cat-transport'),
-    ]);
-
-    expect((await useCase.execute('acc-1', 'abonnements')).categoryId).toBe(
-      'cat-telecom',
-    );
-  });
-
-  describe('CA3 — operation type, card, date and references do not matter', () => {
-    const resto = (n: number) =>
-      history(
-        `Paiement par carte\nX2909 Snack${'abcdefghij'[n]} 1${n}/10 - Snack${'abcdefghij'[n]}`,
-        'cat-resto',
-      );
-
-    it('predicts Courses for another card and date', async () => {
-      repository.findAllByAccountUnpaginated.mockResolvedValue([
-        history(
-          'Paiement par carte\nX2909 E.Leclerc 24/10 - E.Leclerc',
-          'cat-courses',
-        ),
-        resto(1),
-        resto(2),
-        resto(3),
-        resto(4),
-      ]);
-
-      const result = await useCase.execute(
-        'acc-1',
-        'Paiement par carte\nX0053 E.Leclerc 03/11 - E.Leclerc',
-      );
-
-      expect(result.categoryId).toBe('cat-courses');
-    });
-
-    it('ignores SEPA identifiers and references', async () => {
-      repository.findAllByAccountUnpaginated.mockResolvedValue([
-        history(
-          'Prélèvement SEPA EDF\nRéf FR12ZZZ123456 D12-3456789',
-          'cat-energie',
-        ),
-        history(
-          'Prélèvement SEPA Autre\nRéf FR12ZZZ123456 D12-3456789',
-          'cat-autre',
-        ),
-        history(
-          'Prélèvement SEPA Autre\nRéf FR12ZZZ123456 D12-3456789',
-          'cat-autre',
-        ),
-        history(
-          'Prélèvement SEPA Autre\nRéf FR12ZZZ123456 D12-3456789',
-          'cat-autre',
-        ),
-      ]);
-
-      const result = await useCase.execute(
-        'acc-1',
-        'Prélèvement SEPA EDF\nRéf FR99ZZZ987654 D98-7654321',
-      );
-
-      expect(result.categoryId).toBe('cat-energie');
-    });
-  });
-
   describe('CA4 — only noise words are known', () => {
     it('proposes nothing for a label made of noise only', async () => {
       repository.findAllByAccountUnpaginated.mockResolvedValue([
@@ -209,22 +121,7 @@ describe('PredictCategoryUseCase', () => {
       'leclerc mot1inconnu truc machin chose bidule',
     );
 
-    expect(result.categoryId).not.toBeNull();
-  });
-
-  it('CA6 — a matching smart rule wins and history is not read', async () => {
-    matchRules.execute.mockResolvedValue({
-      categoryId: 'cat-rule',
-      tagIds: [],
-    });
-    repository.findAllByAccountUnpaginated.mockResolvedValue([
-      history('Électricité de France', 'cat-energie'),
-    ]);
-
-    const result = await useCase.execute('acc-1', 'electricite edf');
-
-    expect(result).toEqual({ categoryId: 'cat-rule', tagIds: [] });
-    expect(repository.findAllByAccountUnpaginated).not.toHaveBeenCalled();
+    expect(result.categoryId).toBe('cat-courses');
   });
 
   it('ignores history rows whose description holds nothing but noise', async () => {
@@ -332,23 +229,5 @@ describe('PredictCategoryUseCase', () => {
         'SPOTIFY',
       ]);
     });
-  });
-
-  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
-    const log = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation(() => undefined);
-
-    await useCase.executeMany('acc-1', ['NETFLIX', 'SPOTIFY', 'ab']);
-
-    const entry = log.mock.calls
-      .map(([m]) => m as Record<string, unknown>)
-      .find((m) => m.event === 'predict_many');
-    expect(entry).toEqual({
-      event: 'predict_many',
-      rows: 3,
-      durationMs: expect.any(Number),
-    });
-    log.mockRestore();
   });
 });

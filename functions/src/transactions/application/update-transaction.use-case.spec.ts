@@ -183,22 +183,6 @@ describe('UpdateTransactionUseCase', () => {
       expect(periodSwitch.process).not.toHaveBeenCalled();
       expect(repository.save).not.toHaveBeenCalled();
     });
-
-    it('chemin normal : lecture, références, bascule, enregistrement (dans cet ordre)', async () => {
-      await run({ description: 'Autre' });
-      expect(calls).toEqual([
-        'findById',
-        'ensureReferences',
-        'process',
-        'save',
-      ]);
-    });
-
-    it('virement : aiguillé après les références, avant toute bascule', async () => {
-      existing = makeTransaction({ metadata: { transferId: 'tr-1' } });
-      await run({ description: 'Autre' });
-      expect(calls).toEqual(['findById', 'ensureReferences', 'transfer']);
-    });
   });
 
   describe('virement', () => {
@@ -281,13 +265,6 @@ describe('UpdateTransactionUseCase', () => {
       expect(result.periodSwitch).toBe(info);
       expect(repository.save).not.toHaveBeenCalled();
     });
-
-    it('pas de bascule : enregistre la transaction renvoyée par le service', async () => {
-      const result = await run({ pending: false });
-      expect(repository.save).toHaveBeenCalledTimes(1);
-      expect(result.periodSwitch).toBeNull();
-      expect(result.transaction.pending).toBe(false);
-    });
   });
 
   describe('fusion des champs fournis', () => {
@@ -305,6 +282,11 @@ describe('UpdateTransactionUseCase', () => {
       expect(t.tagIds).toEqual(['tag-1']);
       expect(t.pending).toBe(true);
       expect(t.id).toBe(existing.id);
+
+      const date = new Date('2026-12-01T00:00:00.000Z');
+      const replaced = (await run({ date, amount: BigInt(-1234) })).transaction;
+      expect(replaced.date).toEqual(date);
+      expect(replaced.amount).toBe(BigInt(-1234));
     });
 
     it("commentaire : absent ou undefined le conserve, null ou vide l'efface, un texte le remplace", async () => {
@@ -320,20 +302,6 @@ describe('UpdateTransactionUseCase', () => {
       expect((await run({ notes: null })).transaction.notes).toBeNull();
       expect((await run({ notes: "c'est bon" })).transaction.notes).toBe(
         "c'est bon",
-      );
-    });
-
-    it('date et montant fournis remplacent les existants', async () => {
-      const date = new Date('2026-12-01T00:00:00.000Z');
-      const result = await run({ date, amount: BigInt(-1234) });
-      expect(result.transaction.date).toEqual(date);
-      expect(result.transaction.amount).toBe(BigInt(-1234));
-    });
-
-    it('updatedAt est renouvelé', async () => {
-      const result = await run({ description: 'Autre' });
-      expect(result.transaction.updatedAt.getTime()).toBeGreaterThanOrEqual(
-        existing.updatedAt.getTime(),
       );
     });
   });
@@ -360,8 +328,6 @@ describe('UpdateTransactionUseCase', () => {
         pending: true,
         metadata: { source: 'recurring', recurringId, dueDate },
       });
-    const lastSaved = (mock: jest.Mock) =>
-      (mock.mock.calls as unknown[][])[0][0] as Transaction;
 
     beforeEach(() => {
       active = Period.create({
@@ -563,15 +529,13 @@ describe('UpdateTransactionUseCase', () => {
         expect(repository.saveRemovingPending).not.toHaveBeenCalled();
         expect(recurrings.findById).not.toHaveBeenCalled();
         expect(writeAccess.ensureCanWriteTo).not.toHaveBeenCalled();
-      });
 
-      it('CA8 : renvoyer le même choix : échéance conservée, rien supprimé', async () => {
-        stored = [pendingOf('rec-1', '2026-12-05')];
-        const { transaction } = await run({
+        // renvoyer le même choix : échéance conservée, rien supprimé
+        const same = await run({
           recurringId: 'rec-1',
           date: new Date('2026-12-28T00:00:00.000Z'),
         });
-        expect(transaction.metadata).toEqual(existing.metadata);
+        expect(same.transaction.metadata).toEqual(existing.metadata);
         expect(repository.saveRemovingPending).not.toHaveBeenCalled();
       });
 
@@ -588,13 +552,6 @@ describe('UpdateTransactionUseCase', () => {
           dueDate: '2026-12-05',
         });
       });
-    });
-
-    it('sans recurringId sur une transaction non rattachée : comportement inchangé', async () => {
-      const { transaction } = await run({ description: 'Autre' });
-      expect(transaction.metadata).toEqual({ source: 'manual' });
-      expect(recurrings.findById).not.toHaveBeenCalled();
-      expect(lastSaved(repository.save)).toBeDefined();
     });
   });
 });

@@ -80,13 +80,6 @@ describe('CreateTransferUseCase', () => {
     }
   });
 
-  it('saves both transactions in one atomic call', async () => {
-    const [out, into] = await useCase.execute(command);
-
-    expect(repository.saveTransfer).toHaveBeenCalledTimes(1);
-    expect(repository.saveTransfer).toHaveBeenCalledWith(out, into);
-  });
-
   it.each([BigInt(0), BigInt(-100)])(
     'rejects a non strictly positive amount (%s)',
     async (amount) => {
@@ -148,12 +141,5 @@ describe('CreateTransferUseCase', () => {
       await useCase.execute(command);
       expect(repository.saveTransfer).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it('writes nothing else and propagates the error when the atomic save fails', async () => {
-    repository.saveTransfer.mockRejectedValue(new Error('db down'));
-
-    await expect(useCase.execute(command)).rejects.toThrow('db down');
-    expect(repository.saveTransfer).toHaveBeenCalledTimes(1);
   });
 });

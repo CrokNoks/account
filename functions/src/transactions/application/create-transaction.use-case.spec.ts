@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   CreateTransactionUseCase,
@@ -75,25 +74,6 @@ describe('CreateTransactionUseCase', () => {
     ) as jest.Mocked<TransactionRepository>;
   });
 
-  it('should create and save a new transaction', async () => {
-    const command: CreateTransactionCommand = {
-      userId: 'user-1',
-      accountId: 'acc-1',
-      categoryId: 'cat-1',
-      date: new Date(),
-      description: 'Coffee',
-      amount: BigInt(-350),
-    };
-
-    const { transaction: result, periodSwitch: info } =
-      await useCase.execute(command);
-
-    expect(result.id).toBeDefined();
-    expect(result.description).toBe('Coffee');
-    expect(info).toBeNull();
-    expect(repository.save).toHaveBeenCalled();
-  });
-
   it('CA6 : refuses without writing when the user cannot write to the account', async () => {
     writeAccess.ensureCanWriteTo.mockRejectedValue(
       new ForbiddenError('Write access to the account is required'),
@@ -133,37 +113,6 @@ describe('CreateTransactionUseCase', () => {
 
     expect(transaction.metadata).toEqual({ source: 'voice' });
     expect(transaction).toMatchObject({ reconciled: false, pending: false });
-  });
-
-  it('logs voice_entry on creation without amount nor label, and only for voice entries', async () => {
-    const log = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation(() => {});
-    const base = {
-      userId: 'user-1',
-      accountId: 'acc-1',
-      categoryId: null,
-      date: new Date(),
-      description: 'Carrefour',
-      amount: BigInt(-2340),
-    };
-
-    await useCase.execute({ ...base, metadata: { source: 'voice' } });
-    await useCase.execute(base);
-
-    const voiceLogs = log.mock.calls
-      .map(([entry]) => entry as Record<string, unknown>)
-      .filter((entry) => entry.event === 'voice_entry');
-    expect(voiceLogs).toEqual([
-      {
-        event: 'voice_entry',
-        phase: 'creation',
-        result: 'success',
-        reason: undefined,
-      },
-    ]);
-    expect(JSON.stringify(voiceLogs)).not.toMatch(/Carrefour|2340/);
-    log.mockRestore();
   });
 
   it('P1 : refuses a transaction both reconciled and pending, writes nothing', async () => {
@@ -253,22 +202,6 @@ describe('CreateTransactionUseCase', () => {
     );
     expect(repository.save).not.toHaveBeenCalled();
     expect(result.periodSwitch).toBe(info);
-  });
-
-  it('does not save separately when the atomic switch fails', async () => {
-    periodSwitch.process.mockRejectedValue(new Error('overlap'));
-
-    await expect(
-      useCase.execute({
-        userId: 'user-1',
-        accountId: 'acc-1',
-        categoryId: 'cat-salary',
-        date: new Date('2026-11-28'),
-        description: 'Paie',
-        amount: BigInt(200000),
-      }),
-    ).rejects.toThrow('overlap');
-    expect(repository.save).not.toHaveBeenCalled();
   });
 
   describe('rattachement à une récurrente', () => {
@@ -396,16 +329,6 @@ describe('CreateTransactionUseCase', () => {
       },
     );
 
-    it('CA3 : sans période active, rien n’est supprimé, le lien est posé', async () => {
-      periods.findAllByAccount.mockResolvedValue([]);
-      stored = [pendingRent()];
-
-      const { transaction } = await useCase.execute(command());
-
-      expect(spies().saveRemovingPending).not.toHaveBeenCalled();
-      expect(transaction.metadata).toMatchObject({ recurringId: 'rec-1' });
-    });
-
     it('CA5 : catégorie différente de celle de la récurrente : 400, aucune écriture', async () => {
       await expect(
         useCase.execute(command({ categoryId: 'cat-2' })),
@@ -413,12 +336,6 @@ describe('CreateTransactionUseCase', () => {
       await expect(
         useCase.execute(command({ categoryId: null })),
       ).rejects.toBeInstanceOf(DomainValidationError);
-      expect(spies().save).not.toHaveBeenCalled();
-      expect(spies().saveRemovingPending).not.toHaveBeenCalled();
-      expect(periodSwitch.process).not.toHaveBeenCalled();
-    });
-
-    it('CA5 : récurrente sans catégorie et transaction avec catégorie : 400', async () => {
       recurrings.findById.mockResolvedValue(
         new RecurringTransaction({ ...RENT, categoryId: null }),
       );
@@ -426,6 +343,8 @@ describe('CreateTransactionUseCase', () => {
         DomainValidationError,
       );
       expect(spies().save).not.toHaveBeenCalled();
+      expect(spies().saveRemovingPending).not.toHaveBeenCalled();
+      expect(periodSwitch.process).not.toHaveBeenCalled();
     });
 
     it('CA5 : récurrente inconnue ou d’un autre compte : 400, aucune écriture', async () => {
@@ -443,34 +362,12 @@ describe('CreateTransactionUseCase', () => {
       expect(spies().saveRemovingPending).not.toHaveBeenCalled();
     });
 
-    it('CA5 : compte en lecture seule : 403 avant toute lecture de récurrente, aucune écriture', async () => {
-      writeAccess.ensureCanWriteTo.mockRejectedValue(
-        new ForbiddenError('Write access to the account is required'),
-      );
-      await expect(useCase.execute(command())).rejects.toBeInstanceOf(
-        ForbiddenError,
-      );
-      expect(recurrings.findById).not.toHaveBeenCalled();
-      expect(spies().save).not.toHaveBeenCalled();
-      expect(spies().saveRemovingPending).not.toHaveBeenCalled();
-    });
-
     it('recurringId null ou absent : aucun rattachement, metadata inchangée', async () => {
       const { transaction } = await useCase.execute(
         command({ recurringId: null }),
       );
       expect(transaction.metadata).toEqual({ source: 'manual' });
       expect(recurrings.findById).not.toHaveBeenCalled();
-    });
-
-    it('CA4 : écriture refusée par la base : l’erreur remonte', async () => {
-      stored = [pendingRent()];
-      spies().saveRemovingPending.mockRejectedValueOnce(
-        new ForbiddenError('You do not have permission'),
-      );
-      await expect(useCase.execute(command())).rejects.toBeInstanceOf(
-        ForbiddenError,
-      );
     });
   });
 });

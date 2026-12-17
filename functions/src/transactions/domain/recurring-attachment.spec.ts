@@ -7,16 +7,22 @@ import { WindowPeriod } from '../../shared/domain/period-window';
 const d = (s: string) => new Date(s);
 
 describe('nearestOccurrence', () => {
-  it('prend l’occurrence du mois de la date quand elle est la plus proche', () => {
-    expect(nearestOccurrence(5, d('2026-12-04'))).toEqual(d('2026-12-05'));
-  });
-
-  it('prend l’occurrence du mois précédent si elle est plus proche', () => {
-    expect(nearestOccurrence(28, d('2026-12-02'))).toEqual(d('2026-11-28'));
-  });
-
-  it('prend l’occurrence du mois suivant si elle est plus proche', () => {
-    expect(nearestOccurrence(2, d('2026-11-29'))).toEqual(d('2026-12-02'));
+  it.each([
+    [
+      'du mois de la date quand elle est la plus proche',
+      5,
+      '2026-12-04',
+      '2026-12-05',
+    ],
+    [
+      'du mois précédent si elle est plus proche',
+      28,
+      '2026-12-02',
+      '2026-11-28',
+    ],
+    ['du mois suivant si elle est plus proche', 2, '2026-11-29', '2026-12-02'],
+  ])('prend l’occurrence %s', (_label, day, date, expected) => {
+    expect(nearestOccurrence(day, d(date))).toEqual(d(expected));
   });
 
   it('à égalité exacte d’écart, prend la plus ancienne', () => {

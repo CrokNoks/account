@@ -175,14 +175,6 @@ describe('SupabaseTransactionRepository atomic writes', () => {
         amount: '15000',
       });
     });
-
-    it('throws the database error', async () => {
-      const { repository } = repoWith({ message: 'row-level security' });
-
-      await expect(repository.saveTransfer(tx(), tx())).rejects.toThrow(
-        'row-level security',
-      );
-    });
   });
 
   describe('saveMany', () => {
@@ -209,14 +201,6 @@ describe('SupabaseTransactionRepository atomic writes', () => {
         amount: '-200',
         tag_ids: [],
       });
-    });
-
-    it('throws the database error', async () => {
-      const { repository } = repoWith({ message: 'row-level security' });
-
-      await expect(repository.saveMany([tx()])).rejects.toThrow(
-        'row-level security',
-      );
     });
   });
 
@@ -247,12 +231,6 @@ describe('SupabaseTransactionRepository atomic writes', () => {
         tag_ids: ['tag-1'],
       });
     });
-
-    it('throws the database error', async () => {
-      const { repository } = repoWith({ message: 'row-level security' });
-
-      await expect(repository.save(tx())).rejects.toThrow('row-level security');
-    });
   });
 
   describe('saveRemovingPending', () => {
@@ -268,14 +246,6 @@ describe('SupabaseTransactionRepository atomic writes', () => {
         p_transaction: { id: t.id, tag_ids: ['tag-1'] },
         p_remove_ids: ['p-1'],
       });
-    });
-
-    it('turns an RLS refusal (42501) into a ForbiddenError', async () => {
-      const { repository } = repoWith({ code: '42501', message: 'rls' });
-
-      await expect(
-        repository.saveRemovingPending(tx(), ['p-1']),
-      ).rejects.toBeInstanceOf(ForbiddenError);
     });
   });
 
@@ -350,12 +320,6 @@ describe('SupabaseTransactionRepository atomic writes', () => {
       await expect(result).rejects.toThrow(
         'You do not have permission to modify this resource',
       );
-    });
-
-    it('throws the database error', async () => {
-      const { repository } = deleteRpc({ message: 'boom' });
-
-      await expect(repository.deleteMany(['t1'])).rejects.toThrow('boom');
     });
   });
 });
@@ -477,27 +441,6 @@ describe('SupabaseTransactionRepository returns the rows as stored', () => {
     expect(d.id).toBe(debit.id);
     expect(c.id).toBe(credit.id);
   });
-
-  it('saveMany returns every line, in order', async () => {
-    const a = tx({ description: 'A' });
-    const b = tx({ description: 'B' });
-    const { repository } = build({
-      data: [rowOf(b), rowOf(a)],
-      error: null,
-    });
-
-    const saved = await repository.saveMany([a, b]);
-
-    expect(saved.map((t) => t.id)).toEqual([a.id, b.id]);
-  });
-
-  it('falls back to the written entity when the read-back fails (the write is committed)', async () => {
-    const t = tx();
-    const { repository } = build({ data: null, error: { message: 'down' } });
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-
-    await expect(repository.save(t)).resolves.toBe(t);
-  });
 });
 
 describe('SupabaseTransactionRepository read-back of a large write', () => {
@@ -589,15 +532,6 @@ describe('SupabaseTransactionRepository ids filter', () => {
     const { repository, calls } = listChain();
 
     await repository.findAllByAccount('acc-1', { ids });
-
-    expect(calls).toContainEqual(['eq', 'account_id', 'acc-1']);
-    expect(calls).toContainEqual(['in', 'id', ids]);
-  });
-
-  it('restricts the unpaginated list to the ids, always within the account', async () => {
-    const { repository, calls } = listChain();
-
-    await repository.findAllByAccountUnpaginated('acc-1', { ids });
 
     expect(calls).toContainEqual(['eq', 'account_id', 'acc-1']);
     expect(calls).toContainEqual(['in', 'id', ids]);

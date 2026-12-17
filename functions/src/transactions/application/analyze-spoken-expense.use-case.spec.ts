@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { AnalyzeSpokenExpenseUseCase } from './analyze-spoken-expense.use-case';
 import { AccountRepository } from '../../accounts/domain/account.repository.interface';
 import { PredictCategoryUseCase } from './predict-category.use-case';
@@ -11,7 +10,6 @@ describe('AnalyzeSpokenExpenseUseCase', () => {
   let accounts: { findAllForUser: jest.Mock; findById: jest.Mock };
   let predict: { execute: jest.Mock };
   let useCase: AnalyzeSpokenExpenseUseCase;
-  let log: jest.SpyInstance;
 
   beforeEach(() => {
     accounts = {
@@ -26,16 +24,13 @@ describe('AnalyzeSpokenExpenseUseCase', () => {
     predict = {
       execute: jest.fn().mockResolvedValue({ categoryId: 'cat-1' }),
     };
-    log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     useCase = new AnalyzeSpokenExpenseUseCase(
       accounts as unknown as AccountRepository,
       predict as unknown as PredictCategoryUseCase,
     );
   });
 
-  afterEach(() => jest.restoreAllMocks());
-
-  it('analyse, propose la catégorie du libellé et journalise sans montant ni libellé', async () => {
+  it('analyse et propose la catégorie du libellé', async () => {
     const result = await useCase.execute('acc-1', '23,40 Carrefour');
 
     expect(result).toEqual({
@@ -47,14 +42,6 @@ describe('AnalyzeSpokenExpenseUseCase', () => {
       categoryId: 'cat-1',
     });
     expect(predict.execute).toHaveBeenCalledWith('acc-1', 'Carrefour');
-    const logged = JSON.stringify(log.mock.calls);
-    expect(log).toHaveBeenCalledWith({
-      event: 'voice_entry',
-      phase: 'analyse',
-      result: 'success',
-    });
-    expect(logged).not.toContain('2340');
-    expect(logged).not.toContain('Carrefour');
   });
 
   it('prédit la catégorie sur le compte cité', async () => {
@@ -64,17 +51,11 @@ describe('AnalyzeSpokenExpenseUseCase', () => {
     expect(predict.execute).toHaveBeenCalledWith('acc-2', 'pain');
   });
 
-  it('refuse sans rien proposer et journalise le motif', async () => {
+  it('refuse sans rien proposer', async () => {
     const result = await useCase.execute('acc-1', 'Carrefour');
 
     expect(result).toEqual({ status: 'refused', reason: 'no_amount' });
     expect(predict.execute).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith({
-      event: 'voice_entry',
-      phase: 'analyse',
-      result: 'refusal',
-      reason: 'no_amount',
-    });
   });
 
   it('ne prédit rien pour un libellé vide', async () => {

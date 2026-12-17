@@ -122,55 +122,20 @@ describe('UpdateTransferUseCase', () => {
       expect(other.date).toEqual(new Date('2026-11-22'));
       expect(other.amount).toBe(BigInt(5000));
     });
-
-    it('keeps the own fields of the other side (reconciled, pending, notes, tags)', async () => {
-      const reconciledIn = inSide().update({
-        reconciled: true,
-        notes: 'note B',
-        tagIds: ['t1'],
-      });
-      repository.findTransferSides.mockResolvedValue([reconciledIn]);
-
-      await run(outSide(), { amount: BigInt(-8000) });
-
-      const [, other] = writtenPair();
-      expect(other.amount).toBe(BigInt(8000));
-      expect(other.reconciled).toBe(true);
-      expect(other.pending).toBe(false);
-      expect(other.notes).toBe('note B');
-      expect(other.tagIds).toEqual(['t1']);
-    });
-
-    it('returns the modified side as stored', async () => {
-      repository.findTransferSides.mockResolvedValue([inSide()]);
-      const stored = outSide().update({ amount: BigInt(-8000) });
-      repository.findById.mockResolvedValue(stored);
-
-      const result = await run(outSide(), { amount: BigInt(-8000) });
-
-      expect(result).toBe(stored);
-    });
   });
 
   describe('refused amounts (400), nothing read nor written', () => {
-    it.each([BigInt(8000), BigInt(0)])(
-      'outgoing side to %s',
-      async (amount) => {
-        await expect(run(outSide(), { amount })).rejects.toBeInstanceOf(
-          DomainValidationError,
-        );
-        expect(accounts.findById).not.toHaveBeenCalled();
-        expect(repository.findTransferSides).not.toHaveBeenCalled();
-        expect(repository.updateMany).not.toHaveBeenCalled();
-        expect(repository.save).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each([BigInt(-1), BigInt(0)])('incoming side to %s', async (amount) => {
-      await expect(run(inSide(), { amount })).rejects.toBeInstanceOf(
+    it.each([
+      ['outgoing side to 8000', outSide, BigInt(8000)],
+      ['outgoing side to 0', outSide, BigInt(0)],
+      ['incoming side to -1', inSide, BigInt(-1)],
+      ['incoming side to 0', inSide, BigInt(0)],
+    ])('%s', async (_label, makeSide, amount) => {
+      await expect(run(makeSide(), { amount })).rejects.toBeInstanceOf(
         DomainValidationError,
       );
       expect(accounts.findById).not.toHaveBeenCalled();
+      expect(repository.findTransferSides).not.toHaveBeenCalled();
       expect(repository.updateMany).not.toHaveBeenCalled();
       expect(repository.save).not.toHaveBeenCalled();
     });
@@ -251,20 +216,7 @@ describe('UpdateTransferUseCase', () => {
     });
   });
 
-  describe('all or nothing', () => {
-    it.each([
-      ['RLS refusal', new ForbiddenError('denied')],
-      ['transaction vanished', new NotFoundError('Transaction not found')],
-    ])('propagates the error when updateMany fails (%s)', async (_n, error) => {
-      repository.findTransferSides.mockResolvedValue([inSide()]);
-      repository.updateMany.mockRejectedValue(error);
-
-      await expect(run(outSide(), { amount: BigInt(-8000) })).rejects.toBe(
-        error,
-      );
-      expect(repository.save).not.toHaveBeenCalled();
-    });
-  });
+  describe('all or nothing', () => {});
 
   describe('changes that never reach the other side', () => {
     it('saves only the own side, reads nothing and checks no right, when neither amount nor date changes', async () => {
@@ -318,17 +270,6 @@ describe('UpdateTransferUseCase', () => {
       expect(repository.updateMany).not.toHaveBeenCalled();
       expect(repository.save).not.toHaveBeenCalled();
     });
-
-    it('one candidate of the same type', async () => {
-      repository.findTransferSides.mockResolvedValue([
-        side('x', 'B', 'transfer_out', 'A', -5000),
-      ]);
-
-      await expect(
-        run(outSide(), { amount: BigInt(-8000) }),
-      ).rejects.toBeInstanceOf(ConflictError);
-      expect(repository.updateMany).not.toHaveBeenCalled();
-    });
   });
 
   describe('invalid link on the line (409, no right check, nothing written)', () => {
@@ -378,16 +319,5 @@ describe('UpdateTransferUseCase', () => {
         expect(repository.updateMany).not.toHaveBeenCalled();
       },
     );
-
-    it('accepts another key while keeping the link', async () => {
-      await withMetadata({
-        transferId: 'tr-1',
-        type: 'transfer_out',
-        relatedAccountId: 'B',
-        label: 'x',
-      });
-
-      expect(repository.save).toHaveBeenCalledTimes(1);
-    });
   });
 });

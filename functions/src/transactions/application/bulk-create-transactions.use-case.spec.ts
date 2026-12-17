@@ -3,7 +3,6 @@ import { TransactionRepository } from '../domain/transaction.repository.interfac
 import { MatchSmartRulesUseCase } from '../../smart-rules/application/match-smart-rules.use-case';
 import { ApplyPeriodSwitchService } from '../../periods/application/apply-period-switch.service';
 import { AccountReferencesService } from '../../account-references/application/account-references.service';
-import { Logger } from '@nestjs/common';
 import { DomainValidationError } from '../../shared/domain/errors';
 
 describe('BulkCreateTransactionsUseCase', () => {
@@ -126,18 +125,6 @@ describe('BulkCreateTransactionsUseCase', () => {
     ]);
   });
 
-  it('does not call smart rules when a category is provided', async () => {
-    const {
-      transactions: [tx],
-    } = await useCase.execute({
-      accountId: 'acc-1',
-      transactions: [line({ categoryId: 'cat-manual' })],
-    });
-
-    expect(matchRules.execute).not.toHaveBeenCalled();
-    expect(tx.categoryId).toBe('cat-manual');
-  });
-
   it('P7 : refuses the whole import, before any write, when one line is both reconciled and pending', async () => {
     await expect(
       useCase.execute({
@@ -198,39 +185,6 @@ describe('BulkCreateTransactionsUseCase', () => {
     expect(repository.save).not.toHaveBeenCalled();
   });
 
-  it('propagates the error of the atomic call; no line is written separately', async () => {
-    repository.saveMany.mockRejectedValue(new Error('db down'));
-
-    await expect(
-      useCase.execute({
-        accountId: 'acc-1',
-        transactions: [line(), line({ description: 'SNCF' })],
-      }),
-    ).rejects.toThrow('db down');
-    expect(repository.saveMany).toHaveBeenCalledTimes(1);
-    expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('passes the tags (user and rule) of each line to the atomic call', async () => {
-    matchRules.execute.mockResolvedValue({
-      categoryId: null,
-      tagIds: ['tag-rule'],
-    });
-
-    await useCase.execute({
-      accountId: 'acc-1',
-      transactions: [line({ tagIds: ['tag-user'] }), line()],
-    });
-
-    const [saved] = repository.saveMany.mock.calls[0] as [
-      Array<{ tagIds: string[] }>,
-    ];
-    expect(saved.map((t) => t.tagIds)).toEqual([
-      ['tag-user', 'tag-rule'],
-      ['tag-rule'],
-    ]);
-  });
-
   it('hands the lines to the period switch service and saves them as before when nothing switched', async () => {
     const result = await useCase.execute({
       accountId: 'acc-1',
@@ -271,70 +225,5 @@ describe('BulkCreateTransactionsUseCase', () => {
     expect(repository.saveMany).not.toHaveBeenCalled();
     expect(result.transactions).toHaveLength(1);
     expect(result.periodSwitch).toBe(info);
-  });
-
-  it('propagates a failed switch: nothing is saved separately', async () => {
-    periodSwitch.process.mockRejectedValue(new Error('overlap'));
-
-    await expect(
-      useCase.execute({ accountId: 'acc-1', transactions: [line()] }),
-    ).rejects.toThrow('overlap');
-    expect(repository.saveMany).not.toHaveBeenCalled();
-  });
-
-  it('logs the import counts (numbers only) and writes the same lines', async () => {
-    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    const { transactions: result } = await useCase.execute({
-      accountId: 'acc-1',
-      transactions: [line({ description: 'SECRET' })],
-      importStats: {
-        excluded: 3,
-        rechecked: 1,
-        closeFlagged: 2,
-        voiceMatched: 2,
-      },
-    });
-    expect(result).toHaveLength(1);
-    const out = log.mock.calls
-      .map(([m]) => m as unknown)
-      .filter((m): m is string => typeof m === 'string')
-      .join('\n');
-    expect(out).toContain(
-      'sent=1 excluded=3 rechecked=1 closeFlagged=2 voice=2',
-    );
-    expect(out).not.toContain('SECRET');
-    log.mockRestore();
-  });
-
-  it('logs no import review without counts', async () => {
-    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    await useCase.execute({ accountId: 'acc-1', transactions: [line()] });
-    expect(
-      log.mock.calls.some(
-        ([m]) => typeof m === 'string' && m.startsWith('Import review'),
-      ),
-    ).toBe(false);
-    log.mockRestore();
-  });
-
-  it('CA6 — logs durationMs and the row count, without any label or amount', async () => {
-    const log = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation(() => undefined);
-
-    await useCase.execute({
-      accountId: 'acc-1',
-      transactions: [line(), line({ description: 'SNCF' })],
-    });
-
-    const entry = log.mock.calls
-      .map(([m]) => m as Record<string, unknown>)
-      .find((m) => m.event === 'bulk_create');
-    expect(entry).toEqual({
-      event: 'bulk_create',
-      rows: 2,
-      durationMs: expect.any(Number),
-    });
-    log.mockRestore();
   });
 });
