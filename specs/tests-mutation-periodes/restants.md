@@ -45,3 +45,6 @@ Code mort à signaler (pas corrigé) : le repli `reason ?? 'no_active'` (ligne 3
 | 251 (x2) | `j > n` -> `true` / `j >= n` | équivalent | Aucun flux projeté n'est placé au jour n (ils vont de n+1 à lastDay) : ajouter ceux du jour n ajoute zéro. |
 | 274 | `b.categoryId ?? ''` -> chaîne | équivalent (dépend du moteur) | Ne se voit que si le tri appelle le comparateur avec `b` nul face à une catégorie qui se range avant « Stryker was here! » ; le test couvre `a` nul, pas l'ordre d'appel du moteur. |
 | 275 | `a.amount <= b.amount` | équivalent | Les montants égaux sont traités par la branche précédente. |
+
+
+> Mise à jour 2026-12-17 : le bug suspecté de la ligne 237 de `period-projection.ts` est confirmé et corrigé sur `main` (`c209792`, v4.24.6) ; la garde devient `day < 0` et l'occurrence est projetée à `max(day, n+1)`. Les numéros de ligne ci-dessus datent d'avant ce correctif.
