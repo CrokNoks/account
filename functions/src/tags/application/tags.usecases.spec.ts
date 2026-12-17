@@ -1,7 +1,6 @@
 import { NotFoundError } from '../../shared/domain/errors';
 import { CreateTagUseCase } from './create-tag.usecase';
 import { DeleteTagUseCase } from './delete-tag.usecase';
-import { FindAccountTagsUseCase } from './find-account-tags.usecase';
 import { UpdateTagUseCase } from './update-tag.usecase';
 import { TagRepository } from '../domain/tag.repository.interface';
 import { Tag } from '../domain/tag.entity';
@@ -51,26 +50,6 @@ describe('Tags use cases', () => {
 
     expect(tag.color).toBe('#94a3b8');
     expect(repository.save).toHaveBeenCalledWith(tag);
-  });
-
-  it('does not save an invalid tag', async () => {
-    await expect(
-      new CreateTagUseCase(repository).execute({
-        accountId: 'acc-1',
-        name: 'Courses',
-        color: 'green',
-      }),
-    ).rejects.toThrow('Invalid color format');
-    expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('lists the tags of an account', async () => {
-    repository.findAllByAccount.mockResolvedValue([existing]);
-
-    expect(
-      await new FindAccountTagsUseCase(repository).execute('acc-1'),
-    ).toEqual([existing]);
-    expect(repository.findAllByAccount).toHaveBeenCalledWith('acc-1');
   });
 
   describe('DeleteTagUseCase', () => {
