@@ -107,6 +107,15 @@ describe('GetBudgetBreakdownUseCase', () => {
     expect(result.transfers.map((c) => c.categoryId)).toEqual(['virement']);
   });
 
+  it('loads only the transactions of the period (open-ended period)', async () => {
+    await useCase.execute('acc-1', 'per-1');
+
+    expect(transactions.findAllByAccountUnpaginated).toHaveBeenCalledWith(
+      'acc-1',
+      { startDate: period.startDate, endDate: undefined },
+    );
+  });
+
   it('computes real, remaining and percentage of an overspent expense budget', async () => {
     const { expenses } = await useCase.execute('acc-1', 'per-1');
 

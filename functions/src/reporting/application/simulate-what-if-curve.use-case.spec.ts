@@ -223,6 +223,19 @@ describe('SimulateWhatIfCurveUseCase', () => {
     expect(r.saved?.points.at(-1)?.balance).toBe('295500');
   });
 
+  it('période en retard : un seul point pour aujourd’hui, égal au prévu', async () => {
+    const late = new Date('2026-03-09');
+    const r = await useCase.execute(
+      { accountId: 'acc-1', periodId: 'per-1', budgets: null },
+      late,
+    );
+    expect(r.saved?.points.at(-1)).toEqual({
+      date: '2026-03-09',
+      balance: '295500',
+    });
+    expect(r.saved?.lowest).toEqual({ date: '2026-03-09', balance: '295500' });
+  });
+
   it('période sans fin : no_end_date, sans courbe', async () => {
     const open = Period.create({
       id: 'per-1',

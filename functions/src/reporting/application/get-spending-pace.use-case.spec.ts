@@ -214,6 +214,11 @@ describe('GetSpendingPaceUseCase', () => {
     });
   });
 
+  it('période démarrant aujourd’hui : 1 point', async () => {
+    const r = await useCase.execute('acc-1', 'nov', new Date('2026-11-01'));
+    expect(r.points).toHaveLength(1);
+  });
+
   it('période future non active : aucun point, écart null, aucune transaction chargée pour elle', async () => {
     const futureClosed = period('jan', '2027-01-01', '2027-01-31', false);
     periodsList = [nov, oct, futureClosed];

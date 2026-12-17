@@ -291,6 +291,19 @@ describe('settleOccurrences', () => {
       expect(settled.get(keyOf(occ))?.txId).toBe('z-lie');
     });
 
+    it('l’occurrence la plus proche de la transaction est réglée, pas la plus tôt', () => {
+      const a = loyer('2026-11-27');
+      const b = loyer('2026-11-30', { recurringId: 'r-loyer-2' });
+      const settled = settleOccurrences(
+        [a, b],
+        [loyerTx('t1', '2026-11-29')],
+        known,
+      );
+
+      expect(settled.has(keyOf(b))).toBe(true);
+      expect(settled.has(keyOf(a))).toBe(false);
+    });
+
     it('égalité d’écart : l’occurrence la plus tôt, puis la récurrente ; résultat identique à chaque appel', () => {
       const a = loyer('2026-11-27');
       const b = loyer('2026-11-29', { recurringId: 'r-loyer-2' });

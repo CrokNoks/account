@@ -183,6 +183,18 @@ describe('Overruns use cases', () => {
       ]);
     });
 
+    it('compte les transactions du premier et du dernier jour de la période', async () => {
+      allBudgets.push(budget('p1', 'courses', 10000));
+      allTx.push(
+        tx(-6000, 'courses', '2026-01-01'),
+        tx(-6000, 'courses', '2026-01-31'),
+      );
+      const res = await list.execute('acc-1');
+      expect(
+        res.periods.find((p) => p.periodId === 'p1')?.overruns[0],
+      ).toMatchObject({ real: '-12000', overrun: '2000' });
+    });
+
     it('rattache les transactions par dates, pas par period_id', async () => {
       allBudgets.push(budget('p2', 'courses', 10000));
       // period_id = p1 mais date dans p2

@@ -371,6 +371,24 @@ describe('GetCashflowForecastUseCase', () => {
       expect(eventDates(r)).toEqual(['2026-11-30']);
     });
 
+    it('une transaction liée à une autre récurrente existante ne règle pas l’échéance', async () => {
+      recurrings.findAllByAccount.mockResolvedValue([
+        loyer('r-loyer', 30),
+        loyer('r-autre', 5),
+      ]);
+      transactions.findAllByAccountUnpaginated.mockResolvedValue([
+        txOf('t1', '2026-11-26', {
+          categoryId: 'c-loyer',
+          amount: -80000,
+          metadata: { recurringId: 'r-autre', dueDate: '2026-11-26' },
+        }),
+      ]);
+
+      const r = await useCase.execute('acc-1', 5);
+
+      expect(eventDates(r)).toEqual(['2026-11-30']);
+    });
+
     it('une échéance invalide (metadata.dueDate "abc") est lue comme absente', async () => {
       recurrings.findAllByAccount.mockResolvedValue([paie()]);
       transactions.findAllByAccountUnpaginated.mockResolvedValue([

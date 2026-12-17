@@ -196,6 +196,36 @@ describe('GetCalendarDataUseCase', () => {
     jest.useRealTimers();
   });
 
+  it('affiche les transactions du premier au dernier jour du mois, bornes incluses, pas celles des jours voisins', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-03-01T09:00:00Z'));
+    const at = (id: string, date: string) =>
+      Transaction.create({
+        id,
+        accountId,
+        categoryId: null,
+        date: new Date(date),
+        description: id,
+        amount: BigInt(-100),
+        reconciled: false,
+        pending: false,
+        metadata: {},
+      });
+    transactionRepository.findAllByAccountUnpaginated.mockResolvedValue([
+      at('veille', '2026-02-28'),
+      at('premier', '2026-03-01'),
+      at('dernier', '2026-03-31'),
+      at('lendemain', '2026-04-01'),
+    ]);
+
+    const result = await useCase.execute(accountId, year, month);
+
+    expect(result.filter((e) => e.type === 'actual').map((e) => e.id)).toEqual([
+      'premier',
+      'dernier',
+    ]);
+    jest.useRealTimers();
+  });
+
   describe('échéance d’origine', () => {
     let paie: RecurringTransaction;
     beforeEach(() => {

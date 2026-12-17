@@ -570,6 +570,57 @@ describe('buildPeriodProjection', () => {
       ]);
     });
 
+    it('une pending liée à une autre récurrente existante ne règle pas l’occurrence d’une récurrente voisine', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [
+            recurring('R2', 'C', -1500, 20),
+            recurring('R3', 'C', -2700, 27),
+          ],
+          recurringCategoryIds: new Set(['C']),
+          open: [
+            ...open(),
+            t('2026-11-22', -2700, 'C', {
+              pending: true,
+              metadata: { recurringId: 'R3', dueDate: '2026-11-27' },
+            }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(77300));
+    });
+
+    it('deux saisies manuelles sans identifiant règlent chacune leur occurrence', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [
+            recurring('R2', 'C', -1500, 20),
+            recurring('R8', 'C', -1500, 25),
+          ],
+          recurringCategoryIds: new Set(['C']),
+          open: [
+            ...open(),
+            t('2026-11-20', -1500, 'C', { pending: true }),
+            t('2026-11-25', -1500, 'C', { pending: true }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(78500));
+    });
+
+    it('une récurrente sans catégorie est réglée par une transaction de même jour, même montant et libellé contenu', () => {
+      const p = buildPeriodProjection(
+        base({
+          recurrings: [recurring('R7', null, -700, 12)],
+          open: [
+            ...open(),
+            t('2026-11-12', -700, null, { description: 'Prélèvement REC R7' }),
+          ],
+        }),
+      );
+      expect(p.finalBalance).toBe(BigInt(80800));
+    });
+
     it('la courbe de la précédente s’arrête à sa fin quand aujourd’hui la dépasse', () => {
       const p = buildPeriodProjection(
         base({ today: d('2026-11-20'), prevEnd: '2026-10-10' }),
