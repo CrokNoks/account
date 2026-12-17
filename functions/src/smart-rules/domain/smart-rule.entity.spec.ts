@@ -10,6 +10,20 @@ describe('SmartRule', () => {
       priority: 0,
     });
 
+  it('generates an id when none is given and keeps the one provided', () => {
+    expect(rule('x').id).toEqual(expect.any(String));
+    expect(
+      SmartRule.create({
+        id: 'rule-1',
+        accountId: 'acc-1',
+        pattern: 'x',
+        categoryId: null,
+        tagIds: [],
+        priority: 0,
+      }).id,
+    ).toBe('rule-1');
+  });
+
   it('matches when the pattern is contained in the description, case-insensitively', () => {
     expect(rule('carrefour').matches('CB CARREFOUR MARKET 12/03')).toBe(true);
     expect(rule('CARREFOUR').matches('cb carrefour market')).toBe(true);
