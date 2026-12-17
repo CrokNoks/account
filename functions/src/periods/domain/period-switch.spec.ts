@@ -931,3 +931,468 @@ describe('planPeriodSwitches', () => {
     });
   });
 });
+
+describe('planPeriodSwitches : règles de bascule à la loupe', () => {
+  const BILLS = 'cat-bills';
+
+  beforeEach(() => {
+    seq = 0;
+  });
+
+  describe('seuil de 15 jours pour la prochaine paie (règle critique)', () => {
+    const existingPaie = (date: string): ExistingRecurringTx => ({
+      id: 'next-paie',
+      recurringId: 'rec-salary',
+      date: d(date),
+      pending: true,
+    });
+
+    it('une prochaine paie déjà en pending à 15 jours du début existe déjà : elle n’est pas recréée', () => {
+      const result = plan({
+        recurring: [salary(13)],
+        existing: [existingPaie('2026-12-13')],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(result.switches[0].nextPaie).toBeNull();
+    });
+
+    it('une prochaine paie en pending à 14 jours du début ne compte pas : la prochaine paie est créée', () => {
+      const result = plan({
+        recurring: [salary(13)],
+        existing: [existingPaie('2026-12-12')],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(iso(result.switches[0].nextPaie!.date)).toBe('2026-12-13');
+    });
+
+    it('un pending d’une autre récurrente à plus de 15 jours n’empêche pas de créer la prochaine paie', () => {
+      const result = plan({
+        recurring: [salary(13), rent],
+        existing: [
+          {
+            id: 'loyer',
+            recurringId: 'rec-rent',
+            date: d('2026-12-20'),
+            pending: true,
+          },
+        ],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(iso(result.switches[0].nextPaie!.date)).toBe('2026-12-13');
+    });
+  });
+
+  describe('paie déclenchante : choix de la plus proche', () => {
+    const at = (day: number, id: string) => salary(day, id);
+    const best = (salaries: SwitchRecurring[]) =>
+      findTriggerSalary({ date: d('2026-11-28') }, salaries)?.id;
+
+    it('un lien vers une récurrente supprimée retombe sur la paie la plus proche', () => {
+      const found = findTriggerSalary(
+        { date: d('2026-11-28'), recurringId: 'supprimee' },
+        [at(26, 'rec-a')],
+      );
+      expect(found?.id).toBe('rec-a');
+    });
+
+    it('prend la plus proche quel que soit l’ordre des paies', () => {
+      expect(best([at(26, 'b'), at(28, 'c')])).toBe('c');
+      expect(best([at(28, 'c'), at(26, 'b')])).toBe('c');
+    });
+
+    it('à égale distance, prend l’id le plus petit quel que soit l’ordre', () => {
+      expect(best([at(26, 'a'), at(30, 'b')])).toBe('a');
+      expect(best([at(30, 'b'), at(26, 'a')])).toBe('a');
+    });
+
+    it('la plus proche prime sur l’id, même quand l’id le plus petit est le plus loin', () => {
+      expect(best([at(28, 'z'), at(24, 'a')])).toBe('z');
+    });
+  });
+
+  describe('prochaine paie parmi toutes les paies (sans paie déclenchante)', () => {
+    it('prend la première occurrence à 15 jours ou plus, quelle que soit la paie qui la porte', () => {
+      const result = plan({
+        recurring: [salary(20, 'rec-20'), salary(15, 'rec-15')],
+        triggers: [trigger('2026-11-28')],
+      });
+      const [sw] = result.switches;
+      expect(sw.nextPaie?.recurringId).toBe('rec-15');
+      expect(iso(sw.opened.end)).toBe('2026-12-14');
+    });
+
+    it('à date égale, garde la première paie de la liste', () => {
+      const result = plan({
+        recurring: [salary(15, 'rec-1'), salary(15, 'rec-2')],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(result.switches[0].nextPaie?.recurringId).toBe('rec-1');
+    });
+
+    it('une récurrente de montant nul n’est pas une paie', () => {
+      const result = plan({
+        recurring: [salary(13, 'rec-zero', 0n)],
+        triggers: [trigger('2026-11-28')],
+      });
+      const [sw] = result.switches;
+      expect(sw.nextPaie).toBeNull();
+      expect(iso(sw.opened.end)).toBe('2026-12-27');
+    });
+
+    it('une récurrente positive d’une autre catégorie ne fixe pas non plus la fin de la période', () => {
+      const result = plan({
+        recurring: [{ ...salary(13, 'rec-prime'), categoryId: 'cat-prime' }],
+        triggers: [trigger('2026-11-28')],
+      });
+      const [sw] = result.switches;
+      expect(sw.nextPaie).toBeNull();
+      expect(iso(sw.opened.end)).toBe('2026-12-27');
+    });
+
+    it('une récurrente d’une autre catégorie ne fixe pas la fin de la période', () => {
+      const result = plan({
+        recurring: [{ ...rent, dayOfMonth: 13 }],
+        triggers: [trigger('2026-11-28')],
+      });
+      const [sw] = result.switches;
+      expect(sw.nextPaie).toBeNull();
+      expect(iso(sw.opened.end)).toBe('2026-12-27');
+      expect(sw.injected.map((o) => iso(o.date))).toEqual(['2026-12-13']);
+    });
+  });
+
+  describe('déclencheuse issue d’une paie pending déjà en base', () => {
+    it('la paie pending sortie du pending n’est pas sa propre prochaine paie déjà présente', () => {
+      // planifiée le 28/12 en pending, saisie payée dès le 01/12
+      const result = plan({
+        recurring: [salary(28)],
+        existing: [
+          {
+            id: 'tx-1',
+            recurringId: 'rec-salary',
+            date: d('2026-12-28'),
+            pending: true,
+          },
+        ],
+        triggers: [trigger('2026-12-01', { recurringId: 'rec-salary' })],
+      });
+      expect(iso(result.switches[0].nextPaie!.date)).toBe('2026-12-28');
+    });
+  });
+
+  describe('injection des récurrentes', () => {
+    it('une transaction d’une autre récurrente le même mois ne bloque pas l’injection', () => {
+      const result = plan({
+        recurring: [rent],
+        existing: [
+          {
+            id: 'autre',
+            recurringId: 'rec-autre',
+            date: d('2026-12-05'),
+            pending: true,
+          },
+        ],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(result.switches[0].injected.map((o) => o.recurringId)).toEqual([
+        'rec-rent',
+      ]);
+    });
+
+    it('les occurrences injectées sont triées par date', () => {
+      const result = plan({
+        recurring: [
+          { ...rent, id: 'rec-20', dayOfMonth: 20 },
+          { ...rent, id: 'rec-10', dayOfMonth: 10 },
+        ],
+        triggers: [trigger('2026-11-28')],
+      });
+      expect(result.switches[0].injected.map((o) => iso(o.date))).toEqual([
+        '2026-12-10',
+        '2026-12-20',
+      ]);
+    });
+  });
+
+  describe('plusieurs déclencheuses sans import', () => {
+    const batch = (extra: Partial<PlanInput> = {}) =>
+      plan({
+        active: { id: 'p-active', start: d('2026-10-01') },
+        triggers: [
+          trigger('2026-10-20', { id: 'tx-a' }),
+          trigger('2026-11-10', { id: 'tx-b' }),
+        ],
+        ...extra,
+      });
+
+    it('la bascule suivante réécrit la fin de la période ouverte par la précédente', () => {
+      const [first, second] = batch().switches;
+      expect(iso(first.opened.end)).toBe('2026-11-09');
+      expect(second.closed.id).toBe(first.opened.id);
+      expect(iso(second.closed.end)).toBe('2026-11-09');
+    });
+
+    it('chaque période ouverte reçoit son propre identifiant', () => {
+      const [first, second] = batch().switches;
+      expect(first.opened.id).toBe('p-new-1');
+      expect(second.opened.id).toBe('p-new-2');
+    });
+
+    it('une récurrente injectée par une bascule du lot n’est pas réinjectée par la suivante', () => {
+      const [first, second] = batch({
+        recurring: [{ ...rent, dayOfMonth: 15 }],
+      }).switches;
+      expect(first.injected.map((o) => iso(o.date))).toEqual(['2026-11-15']);
+      expect(second.injected).toEqual([]);
+    });
+  });
+
+  describe('import : nettoyage des pending récurrentes équivalentes (cas limites)', () => {
+    const pendingBill = (
+      id: string,
+      date: string,
+      extra: Partial<ExistingRecurringTx> = {},
+    ): ExistingRecurringTx => ({
+      id,
+      recurringId: `rec-${id}`,
+      date: d(date),
+      pending: true,
+      categoryId: BILLS,
+      amount: -5000n,
+      ...extra,
+    });
+    const line = (
+      id: string,
+      date: string,
+      extra: Partial<ImportedLine> = {},
+    ): ImportedLine => ({
+      id,
+      date: d(date),
+      pending: false,
+      categoryId: BILLS,
+      amount: -5000n,
+      ...extra,
+    });
+    const paie = line('paie', '2026-11-28', {
+      categoryId: SALARY,
+      amount: 200000n,
+    });
+    const run = (
+      existing: ExistingRecurringTx[],
+      lines: ImportedLine[],
+      extra: Partial<PlanInput> = {},
+    ) =>
+      plan({
+        active: { id: 'p-active', start: d('2026-10-28') },
+        triggers: [trigger('2026-11-28', { id: 'paie' })],
+        existing,
+        importLines: [paie, ...lines],
+        ...extra,
+      });
+    const abo: SwitchRecurring = {
+      id: 'rec-abo',
+      categoryId: BILLS,
+      description: 'Abonnement',
+      amount: -5000n,
+      dayOfMonth: 29,
+    };
+
+    describe('ordre de traitement des lignes importées', () => {
+      it('les lignes sont traitées par date : la plus ancienne prend la pending, la suivante reste non appariée', () => {
+        // l-z (21/11) prend la pending du 24/11 ; l-a (30/11) reste libre et
+        // couvre l’occurrence du 29/11, qui n’est donc pas injectée.
+        const result = run(
+          [pendingBill('p24', '2026-11-24')],
+          [line('l-a', '2026-11-30'), line('l-z', '2026-11-21')],
+          { recurring: [abo] },
+        );
+        expect(result.removedPendingIds).toEqual(['p24']);
+        expect(result.switches[0].injected).toEqual([]);
+      });
+
+      it('une ligne déjà appariée ne reprend pas la même pending', () => {
+        const result = run(
+          [pendingBill('p24', '2026-11-24')],
+          [line('l-1', '2026-11-22'), line('l-2', '2026-11-30')],
+          { recurring: [abo] },
+        );
+        expect(result.removedPendingIds).toEqual(['p24']);
+        expect(result.switches[0].injected).toEqual([]);
+      });
+
+      it.each([
+        ['l-a puis l-b', ['l-a', 'l-b']],
+        ['l-b puis l-a', ['l-b', 'l-a']],
+      ])(
+        'à date égale, les lignes sont traitées par id (%s en entrée)',
+        (_label, order) => {
+          const all = {
+            'l-a': line('l-a', '2026-11-12', { amount: -10000n }),
+            'l-b': line('l-b', '2026-11-12', { amount: -8000n }),
+          } as Record<string, ImportedLine>;
+          // l-a (traitée la première) prend px ; l-b prend alors pe.
+          const result = run(
+            [
+              pendingBill('px', '2026-11-12', { amount: -9000n }),
+              pendingBill('pd', '2026-11-12', { amount: -12000n }),
+              pendingBill('pe', '2026-11-12', { amount: -6500n }),
+            ],
+            order.map((id) => all[id]),
+          );
+          expect(result.removedPendingIds).toEqual(['pe', 'px']);
+        },
+      );
+
+      it('les pending supprimées sont renvoyées triées par id', () => {
+        const result = run(
+          [
+            pendingBill('pz', '2026-11-10'),
+            pendingBill('pa', '2026-11-20', { amount: -9000n }),
+          ],
+          [
+            line('l-1', '2026-11-10'),
+            line('l-2', '2026-11-20', { amount: -9000n }),
+          ],
+        );
+        expect(result.removedPendingIds).toEqual(['pa', 'pz']);
+      });
+
+      it('une ligne libre ne couvre qu’une seule occurrence', () => {
+        const result = run([], [line('l-1', '2026-11-30')], {
+          recurring: [
+            { ...abo, id: 'rec-abo-1', dayOfMonth: 29 },
+            { ...abo, id: 'rec-abo-2', dayOfMonth: 30 },
+          ],
+        });
+        expect(result.switches[0].injected.map((o) => o.recurringId)).toEqual([
+          'rec-abo-2',
+        ]);
+      });
+    });
+
+    describe('choix de la pending parmi plusieurs', () => {
+      const removed = (order: string[]) => {
+        const all: Record<string, ExistingRecurringTx> = {
+          'pa-exact': pendingBill('pa-exact', '2026-11-12', {
+            amount: -5000n,
+          }),
+          'pb-loin': pendingBill('pb-loin', '2026-11-18', { amount: -5000n }),
+          'pc-proche': pendingBill('pc-proche', '2026-11-12', {
+            amount: -5100n,
+          }),
+          'pd-enorme': pendingBill('pd-enorme', '2026-11-12', {
+            amount: -20000n,
+          }),
+        };
+        return run(
+          order.map((id) => all[id]),
+          [line('l1', '2026-11-12')],
+        ).removedPendingIds;
+      };
+
+      it('le montant le plus proche prime sur la date, quel que soit l’ordre', () => {
+        expect(removed(['pb-loin', 'pc-proche'])).toEqual(['pb-loin']);
+        expect(removed(['pc-proche', 'pb-loin'])).toEqual(['pb-loin']);
+      });
+
+      it('l’écart de montant se compte en valeur absolue (en dessous comme au-dessus)', () => {
+        expect(removed(['pd-enorme', 'pc-proche'])).toEqual(['pc-proche']);
+      });
+
+      it('à montant égal, la date la plus proche prime sur l’id, quel que soit l’ordre', () => {
+        expect(removed(['pb-loin', 'pa-exact'])).toEqual(['pa-exact']);
+        expect(removed(['pa-exact', 'pb-loin'])).toEqual(['pa-exact']);
+      });
+
+      it('à montant et date égaux, l’id le plus petit est supprimé, quel que soit l’ordre', () => {
+        const same = (id: string) => pendingBill(id, '2026-11-12');
+        const lines = [line('l1', '2026-11-12')];
+        expect(run([same('pa'), same('pb')], lines).removedPendingIds).toEqual([
+          'pa',
+        ]);
+        expect(run([same('pb'), same('pa')], lines).removedPendingIds).toEqual([
+          'pa',
+        ]);
+      });
+
+      it('à montant égal, une date plus proche prime sur un id plus petit', () => {
+        const result = run(
+          [pendingBill('pz', '2026-11-12'), pendingBill('pa', '2026-11-13')],
+          [line('l1', '2026-11-12')],
+        );
+        expect(result.removedPendingIds).toEqual(['pz']);
+      });
+    });
+
+    describe('quelles pending peuvent être supprimées', () => {
+      it('une pending du jour de début de la période active est supprimable, celle de la veille non', () => {
+        const result = run(
+          [
+            pendingBill('p-avant', '2026-10-27'),
+            pendingBill('p-debut', '2026-10-28'),
+          ],
+          [line('l1', '2026-10-27')],
+        );
+        expect(result.removedPendingIds).toEqual(['p-debut']);
+      });
+
+      it('une pending du dernier jour de la période close est supprimable, celle du jour de la bascule non', () => {
+        const result = run(
+          [pendingBill('p27', '2026-11-27'), pendingBill('p28', '2026-11-28')],
+          [line('l1', '2026-11-27'), line('l2', '2026-11-29')],
+        );
+        expect(result.removedPendingIds).toEqual(['p27']);
+      });
+
+      it('la paie pending à 7 jours de la paie importée est supprimée', () => {
+        const result = run(
+          [
+            pendingBill('paie-pending', '2026-12-05', {
+              categoryId: SALARY,
+              amount: 200000n,
+            }),
+          ],
+          [],
+        );
+        expect(result.removedPendingIds).toEqual(['paie-pending']);
+      });
+
+      it('une pending sans montant connu n’est jamais supprimée', () => {
+        const sansMontant = pendingBill('p1', '2026-11-12');
+        delete sansMontant.amount;
+        const result = run(
+          [sansMontant],
+          [line('l1', '2026-11-12', { amount: 0n })],
+        );
+        expect(result.removedPendingIds).toEqual([]);
+      });
+
+      it('une pending qui est elle-même une ligne de l’import n’est ni supprimée ni comptée', () => {
+        const result = run(
+          [pendingBill('l1', '2026-11-12')],
+          [line('l1', '2026-11-12')],
+        );
+        expect(result.removedPendingIds).toEqual([]);
+        expect(result.remainingPending).toBe(0);
+      });
+    });
+
+    describe('pending restantes dans la période close', () => {
+      it('compte les pending non supprimées du premier au dernier jour de la période close, et seulement elles', () => {
+        const result = run(
+          [
+            pendingBill('p-avant', '2026-10-27'),
+            pendingBill('p-debut', '2026-10-28'),
+            pendingBill('p-fin', '2026-11-27'),
+            pendingBill('p-apres', '2026-11-28'),
+            pendingBill('p-payee', '2026-11-10', { pending: false }),
+            pendingBill('p-supprimee', '2026-11-12'),
+          ],
+          [line('l1', '2026-11-12')],
+        );
+        expect(result.removedPendingIds).toEqual(['p-supprimee']);
+        expect(result.remainingPending).toBe(2);
+      });
+    });
+  });
+});
