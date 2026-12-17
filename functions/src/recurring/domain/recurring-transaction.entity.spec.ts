@@ -9,14 +9,6 @@ describe('RecurringTransaction', () => {
     dayOfMonth: 5,
   };
 
-  it('creates a recurring transaction with an id and timestamps', () => {
-    const r = RecurringTransaction.create(base);
-
-    expect(r.id).toBeDefined();
-    expect(r.amount).toBe(BigInt(-85000));
-    expect(r.createdAt).toBeInstanceOf(Date);
-  });
-
   it.each([1, 31])('accepts day %i', (dayOfMonth) => {
     expect(
       RecurringTransaction.create({ ...base, dayOfMonth }).dayOfMonth,

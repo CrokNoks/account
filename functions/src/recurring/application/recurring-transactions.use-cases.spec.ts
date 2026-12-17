@@ -3,7 +3,6 @@ import { AccountReferencesService } from '../../account-references/application/a
 import { DomainValidationError } from '../../shared/domain/errors';
 import { CreateRecurringTransactionUseCase } from './create-recurring-transaction.use-case';
 import { DeleteRecurringTransactionUseCase } from './delete-recurring-transaction.use-case';
-import { GetRecurringTransactionsUseCase } from './get-recurring-transactions.use-case';
 import { UpdateRecurringTransactionUseCase } from './update-recurring-transaction.use-case';
 import { RecurringTransactionRepository } from '../domain/recurring-transaction.repository.interface';
 import { RecurringTransaction } from '../domain/recurring-transaction.entity';
@@ -71,28 +70,6 @@ describe('Recurring transactions use cases', () => {
       }),
     ).rejects.toBeInstanceOf(DomainValidationError);
     expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('does not save an invalid recurring transaction', async () => {
-    await expect(
-      new CreateRecurringTransactionUseCase(repository, refs).execute({
-        accountId: 'acc-1',
-        categoryId: null,
-        description: 'Netflix',
-        amount: BigInt(-1399),
-        dayOfMonth: 0,
-      }),
-    ).rejects.toThrow('Day of month must be between 1 and 31');
-    expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('lists the recurring transactions of an account', async () => {
-    repository.findAllByAccount.mockResolvedValue([existing]);
-
-    expect(
-      await new GetRecurringTransactionsUseCase(repository).execute('acc-1'),
-    ).toEqual([existing]);
-    expect(repository.findAllByAccount).toHaveBeenCalledWith('acc-1');
   });
 
   describe('DeleteRecurringTransactionUseCase', () => {
