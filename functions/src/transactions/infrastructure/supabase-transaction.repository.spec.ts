@@ -249,6 +249,25 @@ describe('SupabaseTransactionRepository atomic writes', () => {
     });
   });
 
+  describe('database error on an atomic write', () => {
+    it.each([
+      [
+        'saveTransfer',
+        (r: SupabaseTransactionRepository) => r.saveTransfer(tx(), tx()),
+      ],
+      ['saveMany', (r: SupabaseTransactionRepository) => r.saveMany([tx()])],
+      [
+        'saveRemovingPending',
+        (r: SupabaseTransactionRepository) =>
+          r.saveRemovingPending(tx(), ['p-1']),
+      ],
+    ])('%s throws the database error', async (_name, write) => {
+      const { repository } = repoWith({ message: 'db down' });
+
+      await expect(write(repository)).rejects.toThrow('db down');
+    });
+  });
+
   describe('updateMany', () => {
     it('calls update_transactions once with every transaction and its tags', async () => {
       const { repository, rpc } = repoWith(null);

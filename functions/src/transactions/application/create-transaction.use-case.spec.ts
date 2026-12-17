@@ -146,6 +146,20 @@ describe('CreateTransactionUseCase', () => {
     expect(transaction).toMatchObject({ pending: true, reconciled: false });
   });
 
+  it('sans rattachement : une écriture simple, aucune pending supprimée', async () => {
+    const { transaction } = await useCase.execute({
+      userId: 'user-1',
+      accountId: 'acc-1',
+      categoryId: 'cat-1',
+      date: new Date(),
+      description: 'Coffee',
+      amount: BigInt(-350),
+    });
+
+    expect(repository.save).toHaveBeenCalledWith(transaction);
+    expect(repository.saveRemovingPending).not.toHaveBeenCalled();
+  });
+
   it('refuses references of another account without saving', async () => {
     refs.ensureReferences.mockRejectedValue(
       new DomainValidationError('Category does not belong to this account'),
@@ -328,6 +342,20 @@ describe('CreateTransactionUseCase', () => {
         });
       },
     );
+
+    it('CA3 : sans période active, rien n’est supprimé, le lien est posé', async () => {
+      periods.findAllByAccount.mockResolvedValue([]);
+      stored = [pendingRent()];
+
+      const { transaction } = await useCase.execute(command());
+
+      expect(spies().saveRemovingPending).not.toHaveBeenCalled();
+      expect(spies().save).toHaveBeenCalledWith(transaction);
+      expect(transaction.metadata).toMatchObject({
+        recurringId: 'rec-1',
+        dueDate: '2026-12-05',
+      });
+    });
 
     it('CA5 : catégorie différente de celle de la récurrente : 400, aucune écriture', async () => {
       await expect(

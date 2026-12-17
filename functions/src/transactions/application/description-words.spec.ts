@@ -1,4 +1,4 @@
-import { extractWords, NOISE_PHRASES, NOISE_WORDS } from './description-words';
+import { extractWords, NOISE_PHRASES } from './description-words';
 
 describe('extractWords', () => {
   it('returns nothing for an empty description', () => {
@@ -113,7 +113,10 @@ describe('extractWords', () => {
     expect(extractWords('Virement Dupont')).toHaveLength(2);
   });
 
-  it.each([...NOISE_WORDS])('ignores the acronym "%s"', (word) => {
-    expect(extractWords(`${word} Spotify`)).toEqual(extractWords('Spotify'));
-  });
+  it.each(['sepa', 'prlv', 'cb', 'mdt', 'ref', 'mme', 'mlle'])(
+    'ignores the acronym "%s"',
+    (word) => {
+      expect(extractWords(`${word} Spotify`)).toEqual(extractWords('Spotify'));
+    },
+  );
 });

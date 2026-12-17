@@ -124,6 +124,16 @@ describe('UpdateTransferUseCase', () => {
     });
   });
 
+  it('returns the modified side as stored by the repository', async () => {
+    repository.findTransferSides.mockResolvedValue([inSide()]);
+    const stored = outSide().update({ amount: BigInt(-8000) });
+    repository.findById.mockResolvedValue(stored);
+
+    const result = await run(outSide(), { amount: BigInt(-8000) });
+
+    expect(result).toBe(stored);
+  });
+
   describe('refused amounts (400), nothing read nor written', () => {
     it.each([
       ['outgoing side to 8000', outSide, BigInt(8000)],

@@ -140,7 +140,7 @@ describe('BulkCreateTransactionsUseCase', () => {
     expect(periodSwitch.process).not.toHaveBeenCalled();
   });
 
-  it('defaults reconciled and pending to false', async () => {
+  it('defaults reconciled and pending to false and tags to none', async () => {
     const {
       transactions: [tx],
     } = await useCase.execute({
@@ -150,6 +150,7 @@ describe('BulkCreateTransactionsUseCase', () => {
 
     expect(tx.reconciled).toBe(false);
     expect(tx.pending).toBe(false);
+    expect(tx.tagIds).toEqual([]);
   });
 
   it('converts the amount to bigint and the date to a Date', async () => {
