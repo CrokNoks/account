@@ -4,8 +4,8 @@ import {
 } from './proposed-amount';
 
 describe('proposedAmountForPeriod', () => {
-  it('returns the configured amount', () => {
-    expect(proposedAmountForPeriod(50000n)).toBe(50000n);
+  it.each([50000n, -8000n])('returns the configured amount %s', (amount) => {
+    expect(proposedAmountForPeriod(amount)).toBe(amount);
   });
   it('returns 0 when not configured', () => {
     expect(proposedAmountForPeriod(undefined)).toBe(0n);
@@ -13,15 +13,15 @@ describe('proposedAmountForPeriod', () => {
   it('returns 0 for a line configured at 0', () => {
     expect(proposedAmountForPeriod(0n)).toBe(0n);
   });
-  it('keeps a negative amount', () => {
-    expect(proposedAmountForPeriod(-8000n)).toBe(-8000n);
-  });
 });
 
 describe('proposedAmountForConfigScreen', () => {
-  it('configured amount wins over recurring', () => {
-    expect(proposedAmountForConfigScreen(50000n, [12000n])).toBe(50000n);
-  });
+  it.each([50000n, -8000n])(
+    'configured amount %s wins over recurring, no sum',
+    (amount) => {
+      expect(proposedAmountForConfigScreen(amount, [12000n])).toBe(amount);
+    },
+  );
   it('sums recurring when not configured', () => {
     expect(proposedAmountForConfigScreen(undefined, [12000n, 3050n])).toBe(
       15050n,
@@ -32,8 +32,5 @@ describe('proposedAmountForConfigScreen', () => {
   });
   it('returns 0 when not configured and no recurring', () => {
     expect(proposedAmountForConfigScreen(undefined, [])).toBe(0n);
-  });
-  it('keeps a negative configured amount, no sum', () => {
-    expect(proposedAmountForConfigScreen(-8000n, [12000n])).toBe(-8000n);
   });
 });

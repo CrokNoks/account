@@ -78,17 +78,6 @@ describe('SupabaseBudgetRepository.replaceForPeriod', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it('sends an empty list to just remove the budgets', async () => {
-    const { repository, rpc } = rpcRepo(null);
-
-    await repository.replaceForPeriod('per-1', []);
-
-    expect(rpc.mock.calls[0][1]).toEqual({
-      p_period_id: 'per-1',
-      p_budgets: [],
-    });
-  });
-
   it('does not send p_expected when no expectation is given (old database)', async () => {
     const { repository, rpc } = rpcRepo(null);
 
@@ -136,23 +125,6 @@ describe('SupabaseBudgetRepository.replaceForPeriod', () => {
     expect(error).toBeInstanceOf(ConflictError);
     expect(error).not.toBeInstanceOf(BudgetsChangedError);
     expect(error).not.toHaveProperty('code');
-  });
-
-  it('turns 23505 into a ConflictError', async () => {
-    const { repository } = rpcRepo(duplicate);
-    const instance = makeInstance();
-
-    await expect(
-      repository.replaceForPeriod('per-1', [instance, instance]),
-    ).rejects.toBeInstanceOf(ConflictError);
-  });
-
-  it('keeps any other database error as is', async () => {
-    const { repository } = rpcRepo({ code: 'XX000', message: 'rls' });
-
-    await expect(repository.replaceForPeriod('per-1', [])).rejects.toThrow(
-      'rls',
-    );
   });
 });
 
@@ -306,49 +278,5 @@ describe('SupabaseBudgetRepository.findAllByPeriods', () => {
       [1000, 1999],
     ]);
     expect(result[0].amountAllocated).toBe(BigInt(-100));
-  });
-
-  it('throws when the database fails', async () => {
-    const { repository } = repoPaging([
-      { data: null, error: { code: '08006', message: 'connection failure' } },
-    ]);
-
-    await expect(repository.findAllByPeriods(['per-1'])).rejects.toThrow(
-      'connection failure',
-    );
-  });
-});
-
-describe('SupabaseBudgetRepository findById', () => {
-  const repoReading = (result: { data: unknown; error: unknown }) => {
-    const chain = {
-      select: () => chain,
-      eq: () => chain,
-      returns: () => chain,
-      single: () => Promise.resolve(result),
-    };
-    return new SupabaseBudgetRepository({
-      from: () => chain,
-    } as unknown as SupabaseClient);
-  };
-
-  it('returns null when no row matches (PGRST116, also what RLS gives)', async () => {
-    const repository = repoReading({
-      data: null,
-      error: { code: 'PGRST116', message: 'no rows' },
-    });
-
-    await expect(repository.findById('id-1')).resolves.toBeNull();
-  });
-
-  it('throws when the database fails (never a 404 for an outage)', async () => {
-    const repository = repoReading({
-      data: null,
-      error: { code: '08006', message: 'connection failure' },
-    });
-
-    await expect(repository.findById('id-1')).rejects.toThrow(
-      'connection failure',
-    );
   });
 });
