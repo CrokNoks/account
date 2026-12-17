@@ -1,16 +1,16 @@
 import { anomalyKey, isIgnored } from './anomaly-keys';
 
 describe('anomalyKey', () => {
-  it('builds code + target type + id', () => {
-    expect(anomalyKey('duplicate', 'x')).toBe('DUP-TRS-x');
-    expect(anomalyKey('outlier', 'x')).toBe('OUT-TRS-x');
-  });
-
-  it('lowercases the id so a uuid has one key whatever its case', () => {
-    const id = 'ABCDEF01-2345-6789-ABCD-EF0123456789';
-    expect(anomalyKey('duplicate', id)).toBe(
+  it.each([
+    ['duplicate', 'x', 'DUP-TRS-x'],
+    ['outlier', 'x', 'OUT-TRS-x'],
+    [
+      'duplicate',
+      'ABCDEF01-2345-6789-ABCD-EF0123456789',
       'DUP-TRS-abcdef01-2345-6789-abcd-ef0123456789',
-    );
+    ],
+  ] as const)('%s + %s -> %s', (type, id, expected) => {
+    expect(anomalyKey(type, id)).toBe(expected);
   });
 });
 

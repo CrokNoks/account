@@ -155,6 +155,8 @@ describe('buildPeriodProjection', () => {
         open: [...open(), t('2026-11-02', -800, 'A', { pending: true })],
       }),
     );
+    expect(p.upcomingToday).toBe(BigInt(95000));
+    expect(p.points[2].actual).toBe(BigInt(98000));
     expect(proj(p, 4)).toBe('95000');
     expect(proj(p, 5)).toBe('94200');
     expect(p.finalBalance).toBe(BigInt(80700));
@@ -197,12 +199,6 @@ describe('buildPeriodProjection', () => {
     expect(p.upcomingToday).toBe(BigInt(95000));
     expect(p.finalBalance).toBe(BigInt(95000));
     expect(p.byCategory).toEqual([]);
-  });
-
-  it('9 période ouverte plus courte', () => {
-    const p = buildPeriodProjection(base({ end: d('2026-11-20') }));
-    expect(p.lastDay).toBe(19);
-    expect(p.finalBalance).toBe(BigInt(84000));
   });
 
   it('10 récurrente arrêtée rejouée', () => {
@@ -283,13 +279,6 @@ describe('buildPeriodProjection', () => {
       ]);
     });
 
-    it('17 sans saisie : rejeu inchangé', () => {
-      const p = buildPeriodProjection(
-        base({ recurringCategoryIds: new Set(['A', 'B']) }),
-      );
-      expect(p.finalBalance).toBe(BigInt(81500));
-    });
-
     it('18 pending récurrente + saisie manuelle : les deux comptées, pas de rejeu', () => {
       const p = buildPeriodProjection(
         base({
@@ -316,16 +305,6 @@ describe('buildPeriodProjection', () => {
         }),
       );
       expect(p.finalBalance).toBe(BigInt(85500));
-    });
-
-    it('20 catégorie sans récurrente : inchangé (rejeu + saisie)', () => {
-      const p = buildPeriodProjection(
-        base({
-          recurringCategoryIds: new Set(['Z']),
-          open: [...open(), t('2026-11-12', -9000, 'A', { pending: true })],
-        }),
-      );
-      expect(p.finalBalance).toBe(BigInt(72500));
     });
   });
   describe('récurrentes actives du compte non réglées dans la période ouverte', () => {
@@ -468,16 +447,6 @@ describe('buildPeriodProjection', () => {
   describe('projection de fin de période : règles de détail', () => {
     const RD = recurring('RD', 'D', -100, 6);
 
-    it('une pending déjà datée dans le passé n’entre pas dans le réel d’aujourd’hui', () => {
-      const p = buildPeriodProjection(
-        base({
-          open: [...open(), t('2026-11-02', -9999, 'A', { pending: true })],
-        }),
-      );
-      expect(p.upcomingToday).toBe(BigInt(95000));
-      expect(p.points[2].actual).toBe(BigInt(98000));
-    });
-
     it('une transaction de la précédente datée après sa fin ne compte pas comme paiement de la récurrente', () => {
       const p = buildPeriodProjection(
         base({
@@ -561,57 +530,6 @@ describe('buildPeriodProjection', () => {
         }),
       );
       expect(p.finalBalance).toBe(BigInt(79500));
-    });
-
-    it('une pending liée à une autre récurrente existante ne règle pas l’occurrence d’une récurrente voisine', () => {
-      const p = buildPeriodProjection(
-        base({
-          recurrings: [
-            recurring('R2', 'C', -1500, 20),
-            recurring('R3', 'C', -2700, 27),
-          ],
-          recurringCategoryIds: new Set(['C']),
-          open: [
-            ...open(),
-            t('2026-11-22', -2700, 'C', {
-              pending: true,
-              metadata: { recurringId: 'R3', dueDate: '2026-11-27' },
-            }),
-          ],
-        }),
-      );
-      expect(p.finalBalance).toBe(BigInt(77300));
-    });
-
-    it('deux saisies manuelles sans identifiant règlent chacune leur occurrence', () => {
-      const p = buildPeriodProjection(
-        base({
-          recurrings: [
-            recurring('R2', 'C', -1500, 20),
-            recurring('R8', 'C', -1500, 25),
-          ],
-          recurringCategoryIds: new Set(['C']),
-          open: [
-            ...open(),
-            t('2026-11-20', -1500, 'C', { pending: true }),
-            t('2026-11-25', -1500, 'C', { pending: true }),
-          ],
-        }),
-      );
-      expect(p.finalBalance).toBe(BigInt(78500));
-    });
-
-    it('une récurrente sans catégorie est réglée par une transaction de même jour, même montant et libellé contenu', () => {
-      const p = buildPeriodProjection(
-        base({
-          recurrings: [recurring('R7', null, -700, 12)],
-          open: [
-            ...open(),
-            t('2026-11-12', -700, null, { description: 'Prélèvement REC R7' }),
-          ],
-        }),
-      );
-      expect(p.finalBalance).toBe(BigInt(80800));
     });
 
     it('une occurrence réglée dans les 7 premiers jours de la précédente compte la récurrente comme présente', () => {

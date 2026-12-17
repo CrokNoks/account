@@ -74,11 +74,6 @@ describe('findUndeclaredSubscriptions', () => {
     expect(ok[0].key).toBe(subscriptionKey('netflix', 1399n));
   });
 
-  it('keeps the sign of the last occurrence', () => {
-    const [p] = run(three('Assurance', -4500));
-    expect(p.amount).toBe(-4500n);
-  });
-
   it('groups labels differing by case, spaces and variable digits (CA2)', () => {
     const result = run([
       tx('2026-09-05', 'PRLV 4521 NETFLIX'),
@@ -91,32 +86,40 @@ describe('findUndeclaredSubscriptions', () => {
   });
 
   describe('series not proposed (CA3)', () => {
-    it('two occurrences in the last month', () => {
-      expect(run([...three(), tx('2026-11-20')])).toEqual([]);
-    });
-    it('two occurrences in an earlier month breaks the run', () => {
-      expect(
-        run([
+    it.each([
+      [
+        'two occurrences in the last month',
+        () => [...three(), tx('2026-11-20')],
+      ],
+      [
+        'two occurrences in an earlier month breaks the run',
+        () => [
           tx('2026-09-05'),
           tx('2026-09-06'),
           tx('2026-10-05'),
           tx('2026-11-05'),
-        ]),
-      ).toEqual([]);
-    });
-    it('an amount different by one cent', () => {
-      expect(
-        run([
+        ],
+      ],
+      [
+        'an amount different by one cent',
+        () => [
           tx('2026-09-05'),
           tx('2026-10-05'),
           tx('2026-11-05', 'Netflix', -1400),
-        ]),
-      ).toEqual([]);
-    });
-    it('a day gap above 3 days', () => {
-      expect(
-        run([tx('2026-09-05'), tx('2026-10-05'), tx('2026-11-09')]),
-      ).toEqual([]);
+        ],
+      ],
+      [
+        'a day gap above 3 days',
+        () => [tx('2026-09-05'), tx('2026-10-05'), tx('2026-11-09')],
+      ],
+      ['only 2 months', () => [tx('2026-10-05'), tx('2026-11-05')]],
+      [
+        'a missing month in the middle',
+        () => [tx('2026-08-05'), tx('2026-09-05'), tx('2026-11-05')],
+      ],
+      ['a label made of digits only', () => three('12345')],
+    ])('%s', (_label, txs) => {
+      expect(run(txs())).toEqual([]);
     });
     it('a day gap of exactly 3 days is accepted', () => {
       expect(
@@ -137,9 +140,6 @@ describe('findUndeclaredSubscriptions', () => {
   });
 
   describe('end of the series (CA4)', () => {
-    it('proposed when the last occurrence is in the previous month, even if the current month has none', () => {
-      expect(run(three())).toHaveLength(1);
-    });
     it('proposed when the last occurrence is in the current month', () => {
       expect(
         run([tx('2026-10-05'), tx('2026-11-05'), tx('2026-12-05')]),

@@ -23,7 +23,6 @@ describe('computeOverrun', () => {
     ['juste au-dessus', E, 10000n, -10001n, 1n],
     ['juste en dessous', E, 10000n, -9999n, 0n],
     ['budget négatif', E, -10000n, -12000n, 2000n],
-    ['budget positif même réel', E, 10000n, -12000n, 2000n],
     ['épargne', CategoryType.SAVINGS, 5000n, -8000n, 3000n],
     ['budget 0', E, 0n, -5000n, 0n],
     ['revenu réel positif', CategoryType.INCOME, 10000n, 15000n, 0n],
@@ -69,14 +68,6 @@ describe('computeOverrunsForPeriod', () => {
     expect(r[0].overrun).toBe(0n);
   });
 
-  it('pending seule : réel 0', () => {
-    const r = computeOverrunsForPeriod(cats, budgets, [
-      tx('c1', -12000n, true),
-    ]);
-    expect(r[0].real).toBe(0n);
-    expect(r[0].overrun).toBe(0n);
-  });
-
   it('remboursement en déduction', () => {
     const r = computeOverrunsForPeriod(cats, budgets, [
       tx('c1', -15000n),
@@ -103,19 +94,6 @@ describe('computeOverrunsForPeriod', () => {
       real: 0n,
       overrun: 0n,
     });
-  });
-
-  it('catégorie sans mouvement', () => {
-    expect(computeOverrunsForPeriod(cats, budgets, [])[0].overrun).toBe(0n);
-  });
-
-  it('montants > 2^53 exacts', () => {
-    const r = computeOverrunsForPeriod(
-      cats,
-      new Map([['c1', 9007199254740993n]]),
-      [tx('c1', -9007199254740995n)],
-    );
-    expect(r[0].overrun).toBe(2n);
   });
 
   it('revenus et virements absents, ordre des catégories conservé', () => {

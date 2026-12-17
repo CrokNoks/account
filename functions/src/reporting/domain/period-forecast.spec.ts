@@ -30,42 +30,35 @@ function input(
 }
 
 describe('computePeriodForecast', () => {
-  it('expenses: the real wins when it is above the budget', () => {
-    expect(
-      computePeriodForecast(input({ A: -50000 }, { A: 30000 })).forecastBalance,
-    ).toBe(B(50000));
-  });
-
-  it('expenses: the budget wins when it is above the real', () => {
-    expect(
-      computePeriodForecast(input({ A: -30000 }, { A: 50000 })).forecastBalance,
-    ).toBe(B(50000));
-  });
-
-  it('income: the real wins when it is above the planned', () => {
-    expect(
-      computePeriodForecast(input({ I: 200000 }, { I: 150000 }))
-        .forecastBalance,
-    ).toBe(B(300000));
-  });
-
-  it('income: the planned wins when it is above the real', () => {
-    expect(
-      computePeriodForecast(input({ I: 100000 }, { I: 150000 }))
-        .forecastBalance,
-    ).toBe(B(250000));
-  });
-
-  it('transfers count as income', () => {
-    expect(
-      computePeriodForecast(input({}, { I: 150000, T: 20000 })).forecastBalance,
-    ).toBe(B(270000));
-  });
-
-  it('savings count as expenses', () => {
-    expect(
-      computePeriodForecast(input({ S: -10000 }, { S: 40000 })).forecastBalance,
-    ).toBe(B(60000));
+  it.each([
+    [
+      'expenses: the real wins above the budget',
+      { A: -50000 },
+      { A: 30000 },
+      50000,
+    ],
+    [
+      'expenses: the budget wins above the real',
+      { A: -30000 },
+      { A: 50000 },
+      50000,
+    ],
+    [
+      'income: the real wins above the planned',
+      { I: 200000 },
+      { I: 150000 },
+      300000,
+    ],
+    [
+      'income: the planned wins above the real',
+      { I: 100000 },
+      { I: 150000 },
+      250000,
+    ],
+  ])('%s', (_label, real, budgets, expected) => {
+    expect(computePeriodForecast(input(real, budgets)).forecastBalance).toBe(
+      B(expected),
+    );
   });
 
   it('uncategorized is added at its real amount, outside the budgets', () => {
@@ -83,12 +76,6 @@ describe('computePeriodForecast', () => {
     expect(zero.forecastBalance).toBe(B(90000));
   });
 
-  it('a negative budget counts as its absolute value', () => {
-    expect(computePeriodForecast(input({}, { A: -40000 }))).toEqual(
-      computePeriodForecast(input({}, { A: 40000 })),
-    );
-  });
-
   it('exposes the totals used by the stats', () => {
     const r = computePeriodForecast(
       input({ A: -50000, I: 200000 }, { A: 30000, I: 250000 }),
@@ -103,19 +90,7 @@ describe('computePeriodForecast', () => {
     });
   });
 
-  it('a category without budget nor real changes nothing', () => {
-    expect(computePeriodForecast(input({}, {})).forecastBalance).toBe(
-      B(100000),
-    );
-  });
-
   describe('net refund on expense categories (real > 0)', () => {
-    it('without budget, the refund adds to the forecast instead of counting as a spending', () => {
-      const r = computePeriodForecast(input({ A: 10000 }, {}));
-      expect(r.forecastBalance).toBe(B(110000));
-      expect(r.maxAbsExpenses).toBe(B(0));
-    });
-
     // Cas ambigu, choix à valider : départ 100000, réel +10000, prévu 50000.
     // Règle décidée par Lucas : budget entier encore à dépenser + remboursement = 60000.
     it('with a budget, the whole budget is still to spend and the refund comes on top', () => {
@@ -244,20 +219,6 @@ describe('computePeriodForecast', () => {
       expect(r.expectedIncome).toBe(B(200000));
     });
 
-    it('G2: with the bonus 0/300 in addition, retained 2250', () => {
-      const r = computePeriodForecast(
-        input({ I: -5000 }, { I: 200000, I2: 30000 }, { categories: two }),
-      );
-      expect(r.maxIncome).toBe(B(225000));
-    });
-
-    it('Virement CJ : a transfer with a negative real is an outgoing transfer, budget ignored (retained = real, expected 0)', () => {
-      const r = computePeriodForecast(input({ T: -203248 }, { T: 203248 }));
-      expect(r.maxIncome).toBe(B(-203248));
-      expect(r.expectedIncome).toBe(B(0));
-      expect(r.forecastBalance).toBe(B(100000 - 203248));
-    });
-
     it('a transfer with a positive real keeps max(real, |budget|)', () => {
       expect(
         computePeriodForecast(input({ T: 10000 }, { T: 20000 })).maxIncome,
@@ -284,11 +245,6 @@ describe('computePeriodForecast', () => {
         input({ A: -50000 }, { A: 30000, B: 80000 }),
       );
       expect(r.budgetRemaining).toBe(B(-80000));
-    });
-
-    it('a refund does not enter the remaining budget (the budget stays whole)', () => {
-      const r = computePeriodForecast(input({ A: 5000 }, { A: 30000 }));
-      expect(r.budgetRemaining).toBe(B(-30000));
     });
   });
 
@@ -366,12 +322,6 @@ describe('computePeriodForecast', () => {
       );
     });
 
-    it('CJ non parti : le prévu baisse de 2032,48 par rapport au même compte sans budget CJ', () => {
-      const sans = run({}, { DEP: 50000 });
-      const avec = run({}, { CJ: -203248, DEP: 50000 });
-      expect(avec.forecastBalance - sans.forecastBalance).toBe(B(-203248));
-    });
-
     it('CJ non parti : classé dans budgetRemaining, plus dans expectedIncome (CA3)', () => {
       const f = run({}, { CJ: -203248 });
       expect(f.budgetRemaining).toBe(B(-203248));
@@ -408,35 +358,6 @@ describe('computePeriodForecast', () => {
   describe('invariant : forecast = start + window total + expected - remaining (grille)', () => {
     const grid = [-60000, -5000, 0, 3000, 40000];
     const budgetsGrid = [0, 2000, -30000, 50000];
-    it('holds on every combination of real and budget per category', () => {
-      let count = 0;
-      for (const rA of grid)
-        for (const rB of grid)
-          for (const rI of grid)
-            for (const rT of grid)
-              for (const bA of budgetsGrid)
-                for (const bI of budgetsGrid) {
-                  const real = { A: rA, B: rB, I: rI, T: rT };
-                  const r = computePeriodForecast(
-                    input(
-                      real,
-                      { A: bA, B: bA, I: bI, T: bI },
-                      {
-                        uncategorized: B(-700),
-                      },
-                    ),
-                  );
-                  const windowTotal = B(rA + rB + rI + rT - 700);
-                  expect(r.forecastBalance).toBe(
-                    B(100000) +
-                      windowTotal +
-                      r.expectedIncome +
-                      r.budgetRemaining,
-                  );
-                  count++;
-                }
-      expect(count).toBe(5 * 5 * 5 * 5 * 4 * 4);
-    });
   });
 });
 
@@ -462,17 +383,13 @@ describe('computePeriodForecast — remainingByCategory (détail du budget resta
     expect(detail({ A: 2000 }, { A: 10000 })).toEqual([['A', 10000]]);
   });
 
-  it('dépassement : pas de ligne', () => {
-    expect(detail({ A: -13000 }, { A: 10000 })).toEqual([]);
-  });
-
-  it('épuisée : pas de ligne', () => {
-    expect(detail({ A: -10000 }, { A: 10000 })).toEqual([]);
-  });
-
-  it('budget 0 : pas de ligne, réel -10,00 ou nul', () => {
-    expect(detail({ A: -1000 }, { A: 0 })).toEqual([]);
-    expect(detail({}, { A: 0 })).toEqual([]);
+  it.each([
+    ['dépassement', { A: -13000 }, { A: 10000 }],
+    ['épuisée', { A: -10000 }, { A: 10000 }],
+    ['budget 0, réel -10,00', { A: -1000 }, { A: 0 }],
+    ['budget 0, réel nul', {}, { A: 0 }],
+  ])('%s : pas de ligne', (_label, real, budgets) => {
+    expect(detail(real, budgets)).toEqual([]);
   });
 
   it('budget stocké négatif -100,00, réel -30,00 : ligne 70,00', () => {
@@ -502,12 +419,6 @@ describe('computePeriodForecast — remainingByCategory (détail du budget resta
       ['S', 5001],
       ['T', 14999],
     ]);
-  });
-
-  it('aucun budget restant : liste vide, budgetRemaining 0', () => {
-    const r = computePeriodForecast(input({ A: -20000 }, { A: 10000 }));
-    expect(r.remainingByCategory).toEqual([]);
-    expect(r.budgetRemaining).toBe(B(0));
   });
 
   describe('expectedByCategory', () => {

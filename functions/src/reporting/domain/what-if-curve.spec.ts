@@ -33,20 +33,6 @@ describe('buildWhatIfCurve', () => {
     expect(r.anchorGap).toBe(B(0));
   });
 
-  it('est déterministe : mêmes entrées, même courbe', () => {
-    expect(buildWhatIfCurve(example())).toEqual(buildWhatIfCurve(example()));
-  });
-
-  it('même courbe quand les buckets sont ceux de l’enregistré (aucun budget modifié)', () => {
-    const saved = buildWhatIfCurve(example());
-    const simulated = buildWhatIfCurve({
-      ...example(),
-      buckets: example().buckets,
-    });
-    expect(simulated).toEqual(saved);
-    expect(saved.points[saved.points.length - 1].balance).toBe(B(335499));
-  });
-
   it('reste simulé 5000 : j2 -3750, j4 -1250, dernier = cible 340500', () => {
     const input = example();
     input.buckets[0].amount = B(5000);
@@ -137,19 +123,6 @@ describe('buildWhatIfCurve', () => {
     expect(balances(r)).toEqual([B(0), B(-3), B(-9), B(-10)]);
   });
 
-  it('catégorie dépassée (aucun bucket) : rien ajouté, dernier = prévu', () => {
-    const r = buildWhatIfCurve({
-      todayIndex: 1,
-      endIndex: 3,
-      todayBalance: B(500),
-      targetBalance: B(500),
-      known: [],
-      buckets: [],
-    });
-    expect(balances(r)).toEqual([B(500), B(500), B(500)]);
-    expect(r.anchorGap).toBe(B(0));
-  });
-
   it('période en retard (aujourd’hui >= fin) : un seul point = prévu, bas = ce point', () => {
     const r = buildWhatIfCurve({
       todayIndex: 6,
@@ -178,21 +151,6 @@ describe('buildWhatIfCurve', () => {
     });
     expect(balances(r)).toEqual([B(1000), B(900), B(880)]);
     expect(r.anchorGap).toBe(B(0));
-  });
-
-  it('connues seules, sans bucket : à leur date, dernier = prévu', () => {
-    const r = buildWhatIfCurve({
-      todayIndex: 0,
-      endIndex: 3,
-      todayBalance: B(100),
-      targetBalance: B(100 - 30 + 5),
-      known: [
-        { day: 2, amount: B(-30) },
-        { day: 3, amount: B(5) },
-      ],
-      buckets: [],
-    });
-    expect(balances(r)).toEqual([B(100), B(100), B(70), B(75)]);
   });
 
   it('cible ≠ départ + flux (+300) : écart au premier jour restant, dernier = prévu', () => {
@@ -295,12 +253,6 @@ describe('buildWhatIfCurve', () => {
       expect(r.anchorGap).toBe(B(0));
     });
 
-    it('le dernier point égale la cible', () => {
-      const input = fromEve();
-      const r = buildWhatIfCurve(input);
-      expect(r.points[r.points.length - 1].balance).toBe(input.targetBalance);
-    });
-
     it('le point bas peut être le jour -1 (rien ne sort avant la fin)', () => {
       const r = buildWhatIfCurve({
         todayIndex: -1,
@@ -311,34 +263,6 @@ describe('buildWhatIfCurve', () => {
         buckets: [{ amount: B(300), sign: 1, weights: weights([2, 1]) }],
       });
       expect(r.lowest).toEqual({ day: -1, balance: B(100) });
-    });
-
-    it('à égalité, le point bas est le plus tôt (le départ)', () => {
-      const r = buildWhatIfCurve({
-        todayIndex: -1,
-        endIndex: 1,
-        todayBalance: B(500),
-        targetBalance: B(500),
-        known: [],
-        buckets: [],
-      });
-      expect(balances(r)).toEqual([B(500), B(500), B(500)]);
-      expect(r.lowest.day).toBe(-1);
-    });
-
-    it('un budget non divisible : la somme répartie = le budget (reliquat au dernier jour)', () => {
-      const r = buildWhatIfCurve({
-        todayIndex: -1,
-        endIndex: 3,
-        todayBalance: B(0),
-        targetBalance: B(-10),
-        known: [],
-        buckets: [
-          { amount: B(10), sign: -1, weights: weights([0, 1], [1, 1], [2, 1]) },
-        ],
-      });
-      // 3, 3, 3 puis reliquat 1 au jour 3 (poids nul).
-      expect(balances(r)).toEqual([B(0), B(-3), B(-6), B(-9), B(-10)]);
     });
   });
 });

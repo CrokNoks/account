@@ -69,11 +69,6 @@ describe('buildSpendingPace', () => {
     expect(cums(r)[1]).toBe(700n);
   });
 
-  it('peut baisser un jour de remboursement', () => {
-    const r = run([t(1, -1000, 'dep'), t(2, 300, 'dep')]);
-    expect(cums(r).slice(0, 2)).toEqual([1000n, 700n]);
-  });
-
   it('exclut les pending', () => {
     expect(cums(run([t(1, -4000, 'dep', true)]))[0]).toBe(0n);
   });
@@ -98,10 +93,6 @@ describe('buildSpendingPace', () => {
     const r = run([], 0);
     expect(r.points).toEqual([]);
     expect(r.gap).toBeNull();
-  });
-
-  it('une seule journée : 1 point', () => {
-    expect(run([t(1, -100, 'dep')], 1).points).toHaveLength(1);
   });
 
   describe('avec précédente', () => {

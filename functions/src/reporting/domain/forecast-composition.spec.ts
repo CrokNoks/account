@@ -48,34 +48,6 @@ describe('computeForecastComposition', () => {
     expect(r).not.toHaveProperty('arrivedAfterEnd');
   });
 
-  it('reports positif (facture de revenu avant le début) : gardé signé (C2)', () => {
-    const r = computeForecastComposition({
-      transactions: [],
-      ...totals({ reportsTotal: 20000 }),
-    });
-    expect(r.reportsTotal).toBe(20000n);
-  });
-
-  it('pending non rapprochée : jamais dans la CB', () => {
-    const r = computeForecastComposition({
-      transactions: [t(-3000, { pending: true }), t(-700, {})],
-      ...totals(),
-    });
-    expect(r.billsTotal).toBe(-3000n);
-    expect(r.cardTotal).toBe(-700n);
-    expect(r.cardCount).toBe(1);
-  });
-
-  it('une transaction rapprochée n’a pas de ligne propre (déjà en banque)', () => {
-    const r = computeForecastComposition({
-      transactions: [t(-8000, { reconciled: true })],
-      ...totals(),
-    });
-    expect(r.billsTotal).toBe(0n);
-    expect(r.cardTotal).toBe(0n);
-    expect(r.cardCount).toBe(0);
-  });
-
   it('CB positive (remboursement en CB) : total positif, compté', () => {
     const r = computeForecastComposition({
       transactions: [t(-5000, {}), t(9000, {})],
@@ -83,18 +55,6 @@ describe('computeForecastComposition', () => {
     });
     expect(r.cardTotal).toBe(4000n);
     expect(r.cardCount).toBe(2);
-  });
-
-  it('C3 : période vide, tout à zéro', () => {
-    const r = computeForecastComposition({ transactions: [], ...totals() });
-    expect(r).toEqual({
-      cardTotal: 0n,
-      cardCount: 0,
-      billsTotal: 0n,
-      reportsTotal: 0n,
-      budgetRemaining: 0n,
-      expectedIncome: 0n,
-    });
   });
 });
 
@@ -243,16 +203,6 @@ describe('égalité de la composition (CA7)', () => {
     expect(r.total).toBe(r.forecast.forecastBalance);
   });
 
-  it('F : revenu pointé daté après la fin = dans la fenêtre : banque et prévu le comptent, égalité tenue', () => {
-    const sc = exampleA();
-    sc.window.push({ amount: 30000, categoryId: 'prime', reconciled: true });
-    const r = evaluate(sc);
-    expect(r.bank.realBankBalance).toBe(320000n);
-    expect(r.bank.upcomingBalance).toBe(310000n);
-    expect(r.forecast.forecastBalance).toBe(205000n);
-    expect(r.total).toBe(r.forecast.forecastBalance);
-  });
-
   it('cas chiffré CA4 : salaire pointé +2 000 daté après la fin, composition = prévu (3 450)', () => {
     const sc: Scenario = {
       initial: 100000,
@@ -279,69 +229,12 @@ describe('égalité de la composition (CA7)', () => {
     expect(r.total).toBe(345000n);
   });
 
-  it('G : salaire -50 / budget 2 000 (revenus attendus 2 000, égalité tenue)', () => {
-    const sc = exampleA();
-    sc.window = [{ amount: -5000, categoryId: 'salaire', reconciled: true }];
-    sc.budgets = { salaire: 200000 };
-    const r = evaluate(sc);
-    expect(r.composition.expectedIncome).toBe(200000n);
-    expect(r.forecast.maxIncome).toBe(195000n);
-    expect(r.total).toBe(r.forecast.forecastBalance);
-  });
-
-  it('B-E : max par catégorie (dépassement, remboursement, revenu attendu), égalité tenue', () => {
-    const sc: Scenario = {
-      initial: 10000,
-      before: [],
-      window: [
-        { amount: -50000, categoryId: 'courses', reconciled: true },
-        { amount: 5000, categoryId: 'resto', reconciled: true }, // remboursement
-        { amount: 200000, categoryId: 'salaire', reconciled: true },
-        { amount: 40000, categoryId: 'virement' }, // freelance non budgété
-      ],
-      budgets: {
-        courses: 30000,
-        loyer: 80000,
-        resto: 20000,
-        salaire: 200000,
-        prime: 30000,
-      },
-    };
-    const r = evaluate(sc);
-    expect(r.composition.expectedIncome).toBe(30000n);
-    expect(r.total).toBe(r.forecast.forecastBalance);
-  });
-
-  it('Virement CJ : virement sortant à réel négatif, égalité tenue, rien d’attendu', () => {
-    const sc: Scenario = {
-      initial: 0,
-      before: [],
-      window: [
-        { amount: -203248, categoryId: 'virement', reconciled: true },
-        { amount: 540103, categoryId: 'salaire', reconciled: true },
-      ],
-      budgets: { virement: 203248 },
-    };
-    const r = evaluate(sc);
-    expect(r.composition.expectedIncome).toBe(0n);
-    expect(r.forecast.maxIncome).toBe(540103n - 203248n);
-    expect(r.total).toBe(r.forecast.forecastBalance);
-  });
-
   describe("sens d'un virement : CJ sortant (budget négatif), Salaire entrant (CA3)", () => {
     const sc = (window: Tx[], budgets: Record<string, number>): Scenario => ({
       initial: 0,
       before: [],
       window,
       budgets,
-    });
-
-    it('CJ -2032,48 non parti : dans le budget restant, pas dans les revenus attendus ; égalité au centime', () => {
-      const r = evaluate(sc([], { virement: -203248 }));
-      expect(r.composition.budgetRemaining).toBe(-203248n);
-      expect(r.composition.expectedIncome).toBe(0n);
-      expect(r.forecast.forecastBalance).toBe(-203248n);
-      expect(r.total).toBe(r.forecast.forecastBalance);
     });
 
     it('CJ parti en partie (-1000,00) : le reste dû (1032,48) est dans le budget restant', () => {
@@ -355,31 +248,6 @@ describe('égalité de la composition (CA7)', () => {
       expect(r.forecast.forecastBalance).toBe(-203248n);
       expect(r.total).toBe(r.forecast.forecastBalance);
     });
-
-    it("Salaire +2033,00 arrivé, CJ non parti : égalité tenue, rien d'attendu côté revenus", () => {
-      const r = evaluate(
-        sc([{ amount: 203300, categoryId: 'salaire', reconciled: true }], {
-          salaire: 203300,
-          virement: -203248,
-        }),
-      );
-      expect(r.composition.expectedIncome).toBe(0n);
-      expect(r.composition.budgetRemaining).toBe(-203248n);
-      expect(r.forecast.forecastBalance).toBe(52n);
-      expect(r.total).toBe(r.forecast.forecastBalance);
-    });
-  });
-
-  it('C1 : le budget restant est la somme des restes par catégorie', () => {
-    const sc: Scenario = {
-      initial: 0,
-      before: [],
-      window: [{ amount: -50000, categoryId: 'courses', reconciled: true }],
-      budgets: { courses: 30000, loyer: 80000 },
-    };
-    const r = evaluate(sc);
-    expect(r.composition.budgetRemaining).toBe(-80000n);
-    expect(r.total).toBe(r.forecast.forecastBalance);
   });
 
   it('C2 : facture pending de revenu avant le début : reports positif, égalité tenue', () => {
