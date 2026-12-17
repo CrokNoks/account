@@ -2,7 +2,10 @@ import { TransactionRepository } from '../../transactions/domain/transaction.rep
 import { Period } from '../../periods/domain/period.entity';
 import { addDaysDateOnly, toDateOnly } from '../../shared/domain/date-only';
 import type { PeriodForecast } from '../domain/period-forecast';
-import { filterPeriodWindow, toWindowPeriod } from '../../shared/domain/period-window';
+import {
+  filterPeriodWindow,
+  toWindowPeriod,
+} from '../../shared/domain/period-window';
 import type {
   WhatIfCurveInput,
   WhatIfCurveResult,

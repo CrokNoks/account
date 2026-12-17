@@ -77,7 +77,7 @@ export class SimulatePeriodForecastUseCase {
 
     if (hasDuplicates)
       throw new DomainValidationError('Duplicated category in budgets');
-    if (referencesError) throw referencesError;
+    if (referencesError) throw referencesError as Error;
 
     const savedBudgets = savedRows.map((b) => ({
       categoryId: b.categoryId,

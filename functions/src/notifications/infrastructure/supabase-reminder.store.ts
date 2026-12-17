@@ -19,9 +19,14 @@ export class SupabaseReminderStore implements ReminderStore {
   constructor(private readonly supabase: SupabaseClient) {}
 
   async findCandidates(): Promise<ReminderCandidate[]> {
-    const { data, error } = await this.supabase.rpc('push_reminder_candidates');
+    const { data, error } = (await this.supabase.rpc(
+      'push_reminder_candidates',
+    )) as {
+      data: CandidateRow[] | null;
+      error: { message: string } | null;
+    };
     if (error) throw new Error(error.message);
-    return ((data ?? []) as CandidateRow[]).map((r) => ({
+    return (data ?? []).map((r) => ({
       id: r.id,
       endpoint: r.endpoint,
       p256dh: r.p256dh,

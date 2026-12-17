@@ -51,6 +51,8 @@ describe('Reporting routes (e2e)', () => {
       .get(`/${ACCOUNT}/reporting/tags/${OTHER}`)
       .set(auth());
 
-    expect(String(res.body?.message ?? '')).not.toMatch(/^Cannot /);
+    expect((res.body as { message?: string })?.message ?? '').not.toMatch(
+      /^Cannot /,
+    );
   });
 });

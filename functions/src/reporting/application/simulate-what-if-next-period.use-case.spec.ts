@@ -343,7 +343,7 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
     // Tout le poids au jour 7 : les jours 8 et 9 n'ont pas de poids, reliquat 0.
     expect(balances(r.simulated)).toEqual([
       '320000',
-      ...Array(7).fill('320000'),
+      ...Array<string>(7).fill('320000'),
       '270000',
       '270000',
       '270000',
@@ -369,7 +369,7 @@ describe('SimulateWhatIfNextPeriodUseCase', () => {
       '320000',
       '320000',
       '270000',
-      ...Array(8).fill('270000'),
+      ...Array<string>(8).fill('270000'),
     ]);
   });
 

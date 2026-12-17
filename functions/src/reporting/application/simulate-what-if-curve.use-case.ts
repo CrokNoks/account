@@ -88,7 +88,7 @@ export class SimulateWhatIfCurveUseCase {
     ]);
     if (hasDuplicates)
       throw new DomainValidationError('Duplicated category in budgets');
-    if (referencesError) throw referencesError;
+    if (referencesError) throw referencesError as Error;
 
     const period = allPeriods.find((p) => p.id === periodId);
     if (!period) throw new NotFoundError('Account or Period not found');

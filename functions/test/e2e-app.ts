@@ -56,9 +56,11 @@ function mock(groupedReads = false): Mocked {
         !target[prop].getMockImplementation()
       ) {
         target[prop].mockImplementation(async (ids: string[]) =>
-          (await Promise.all(ids.map((id) => target.findById(id)))).filter(
-            Boolean,
-          ),
+          (
+            await Promise.all(
+              ids.map((id) => target.findById(id) as Promise<unknown>),
+            )
+          ).filter(Boolean),
         );
       }
       return target[prop];

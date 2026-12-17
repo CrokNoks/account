@@ -114,7 +114,7 @@ export class SimulateWhatIfNextPeriodUseCase {
     // Une saisie invalide lève : jamais de repli sur l'enregistré, donc jamais de départ faux.
     if (hasDuplicates)
       throw new DomainValidationError('Duplicated category in budgets');
-    if (referencesError) throw referencesError;
+    if (referencesError) throw referencesError as Error;
 
     const active = allPeriods.find((p) => p.id === periodId);
     if (!active || !active.isActive)

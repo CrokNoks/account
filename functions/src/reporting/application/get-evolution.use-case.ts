@@ -5,7 +5,10 @@ import { TransactionRepository } from '../../transactions/domain/transaction.rep
 import { CategoryRepository } from '../../categories/domain/category.repository.interface';
 import { CategoryType } from '../../categories/domain/category.entity';
 import { NotFoundError } from '../../shared/domain/errors';
-import { isInPeriodWindow, toWindowPeriod } from '../../shared/domain/period-window';
+import {
+  isInPeriodWindow,
+  toWindowPeriod,
+} from '../../shared/domain/period-window';
 import { Transaction } from '../../transactions/domain/transaction.entity';
 
 export interface EvolutionDataPoint {
